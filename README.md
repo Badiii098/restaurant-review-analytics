@@ -180,30 +180,30 @@ python -m rra.cli serve
 
 ### 5.2 Mengambil data langsung dari Google Maps
 
-Bila data belum ada, gunakan skrip akuisisi berbasis **Brave + Playwright**:
+Bila data belum ada, ambil dulu ulasan 18 kandidat aktif dengan **Playwright** (Chromium,
+atau Brave lewat `--cdp`):
 
 ```bash
 # sekali saja: browser Chromium untuk Playwright
-.venv/bin/playwright install chromium
+.venv/bin/python -m playwright install chromium
 
 # WAJIB sekali: login manual (Google membatasi 10 ulasan untuk pengunjung anonim)
 .venv/bin/python scripts/scraping/scrape_maps.py --login
 
-# uji: 2 restoran × 60 ulasan
-.venv/bin/python scripts/scraping/scrape_maps.py --pilot
+# uji kecil: selector, teks utuh, ulasan tanpa teks ikut tersimpan
+.venv/bin/python scripts/scraping/scrape_maps.py --only r01 --maks-kartu 200
 
-# penuh: 25 restoran × 400 ulasan (daftar di config/restaurants.csv)
-.venv/bin/python scripts/scraping/scrape_maps.py
+# penuh, dicicil: urut "Terbaru", gulir sampai ulasan sebelum 2021 muncul atau habis,
+# batas pengaman 3.000 kartu per restoran
+.venv/bin/python scripts/scraping/scrape_maps.py --only r01,r02,r03,r04
 
 # alternatif: menumpang Brave yang sudah login (port debug)
-.venv/bin/python scripts/scraping/scrape_maps.py --cdp http://127.0.0.1:9222
-
-# bersihkan + rekap (duplikat, noise, presisi tanggal, sebaran tahun)
-.venv/bin/python scripts/scraping/preprocess_reviews.py
+.venv/bin/python scripts/scraping/scrape_maps.py --cdp http://127.0.0.1:9222 --only r01
 ```
 
-Keluaran: `data/raw/maps/*.jsonl` (mentah) dan `data/processed/scraping/reviews_clean.csv`
-(siap diimpor). Rencana sampel 25 × 400, kriteria inklusi/eksklusi, dan kendali mutu:
+Keluaran: `data/raw/maps/<kode>_hasil.jsonl` dan `<kode>_hasil.meta.json` (alasan berhenti).
+Lanjutkan dengan langkah 1–3 bagian 5.1. Jangan jalankan `konsolidasi_data.py` (memotong ke
+400 ulasan). Aturan berhenti, kriteria inklusi/eksklusi, dan kendali mutu:
 [`docs/AKUISISI_DATA.md`](docs/AKUISISI_DATA.md).
 
 ## 6. Struktur repositori
