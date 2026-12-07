@@ -32,6 +32,7 @@ from rra.analysis.expert import (  # noqa: E402
     uji_median_rho,
 )
 from rra.config import Config  # noqa: E402
+from rra.decision.per_restoran import keputusan_per_restoran  # noqa: E402
 from rra.pipeline import Pipeline  # noqa: E402
 
 
@@ -47,24 +48,12 @@ def baca_pakar(path: Path) -> dict[str, list[str]]:
 
 def peringkat_sistem(pipeline: Pipeline) -> dict[str, list[str]]:
     output = pipeline.run()
-    reviews = pipeline.load_reviews()
-    bersih = {item.review_id: item for item in output.clean_reviews}
-    prediksi = {item.review_id: item for item in output.predictions}
-    per_restoran: dict[str, list] = defaultdict(list)
-    for review in reviews:
-        if review.review_id in bersih and review.restaurant:
-            per_restoran[review.restaurant].append(review)
-    hasil = {}
-    for nama, kelompok in per_restoran.items():
-        ids = [r.review_id for r in kelompok]
-        keputusan = pipeline.decision_module.run(
-            kelompok, [prediksi[i] for i in ids if i in prediksi],
-            clean_text={i: bersih[i].text_clean for i in ids},
-            clauses={i: bersih[i].clauses for i in ids},
-            model_name=output.model_name,
-        )
-        hasil[nama] = [p.aspect for p in keputusan.priorities]
-    return hasil
+    bersih = output.clean_reviews
+    per_restoran = keputusan_per_restoran(
+        pipeline.decision_module, pipeline.load_reviews(), output.predictions,
+        clean_text={c.review_id: c.text_clean for c in bersih},
+        clauses={c.review_id: c.clauses for c in bersih}, model_name=output.model_name)
+    return {nama: [p.aspect for p in k.priorities] for nama, k in per_restoran.items()}
 
 
 def main() -> int:

@@ -13,6 +13,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Any, Sequence
 
 from rra.contracts import RawReview
@@ -85,7 +86,27 @@ CREATE TABLE IF NOT EXISTS review_severity (
     FOREIGN KEY (run_id) REFERENCES runs (run_id) ON DELETE CASCADE
 );
 
+-- Peringkat aspek per restoran: komponen skor yang sama dengan tabel priorities.
+CREATE TABLE IF NOT EXISTS restaurant_priorities (
+    run_id        INTEGER NOT NULL,
+    restaurant    TEXT NOT NULL,
+    n_reviews     INTEGER NOT NULL,
+    rank          INTEGER NOT NULL,
+    aspect        TEXT NOT NULL,
+    label         TEXT NOT NULL,
+    priority      REAL NOT NULL,
+    volume        REAL NOT NULL,
+    severity      REAL NOT NULL,
+    diversity     REAL NOT NULL,
+    n_negative    INTEGER NOT NULL,
+    n_total       INTEGER NOT NULL,
+    PRIMARY KEY (run_id, restaurant, aspect),
+    FOREIGN KEY (run_id) REFERENCES runs (run_id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_priorities_rank ON priorities (run_id, rank);
+CREATE INDEX IF NOT EXISTS idx_restaurant_priorities_rank
+    ON restaurant_priorities (run_id, restaurant, rank);
 CREATE INDEX IF NOT EXISTS idx_phrases_aspect ON phrases (run_id, aspect, rank);
 """
 
@@ -195,6 +216,37 @@ class ResultRepository:
                 " confidence) VALUES (?, ?, ?, ?, ?)",
                 rows,
             )
+
+    def save_restaurant_priorities(self, run_id: int,
+                                   per_restoran: Mapping[str, DecisionOutput]) -> None:
+        """Simpan peringkat aspek setiap restoran beserta komponen skornya."""
+        self.initialize()
+        rows = [
+            (run_id, nama, keputusan.n_reviews, p.rank, p.aspect, p.label, p.priority,
+             p.volume, p.severity, p.diversity, p.n_negative, p.n_total)
+            for nama, keputusan in per_restoran.items()
+            for p in keputusan.priorities
+        ]
+        with closing(self._connect()) as connection, connection:
+            connection.executemany(
+                "INSERT INTO restaurant_priorities (run_id, restaurant, n_reviews, rank, aspect,"
+                " label, priority, volume, severity, diversity, n_negative, n_total)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                rows,
+            )
+
+    def load_restaurant_priorities(self, run_id: int | None = None) -> list[dict[str, Any]]:
+        """Baris peringkat per restoran (urut restoran, lalu peringkat); kosong bila belum ada."""
+        run_id = run_id if run_id is not None else self.latest_run_id()
+        if run_id is None or not self._has_table("restaurant_priorities"):
+            return []
+        with closing(self._connect()) as connection, connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                "SELECT * FROM restaurant_priorities WHERE run_id = ? ORDER BY restaurant, rank",
+                (run_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     # ------------------------------------------------------------------ #
     def latest_run_id(self) -> int | None:

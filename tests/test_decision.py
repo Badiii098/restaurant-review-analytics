@@ -243,3 +243,46 @@ def test_low_frequency_phrases_are_filtered(extractor: ComplaintPhraseExtractor)
 
 def test_empty_input_yields_empty_result(extractor: ComplaintPhraseExtractor) -> None:
     assert extractor.extract_all({"makanan": []})["makanan"] == []
+
+
+# --- Prioritas per restoran (iterasi 1) -----------------------------------------
+
+from rra.contracts import AspectSentiment, Prediction, RawReview  # noqa: E402
+from rra.decision.module import DecisionModule  # noqa: E402
+from rra.decision.per_restoran import keputusan_per_restoran  # noqa: E402
+
+
+def _ulasan_restoran() -> tuple[list[RawReview], list[Prediction], dict[str, str]]:
+    ulasan, prediksi, teks = [], [], {}
+    pola = [("Sate A", "pelayanan", 1.0, "pelayan lama sekali tidak ramah", 6),
+            ("Sate A", "makanan", 3.0, "nasi agak dingin", 1),
+            ("Bakmi B", "harga", 2.0, "harga mahal porsi kecil", 6),
+            ("Bakmi B", "fasilitas", 4.0, "parkir sempit", 1),
+            ("", "suasana", 1.0, "berisik sekali", 3)]
+    for restoran, aspek, rating, kalimat, n in pola:
+        for i in range(n):
+            rid = f"{restoran or 'x'}-{aspek}-{i}"
+            ulasan.append(RawReview(review_id=rid, text=kalimat, rating=rating, restaurant=restoran or None))
+            prediksi.append(Prediction(review_id=rid, items=[AspectSentiment(aspek, "negatif", 0.9)]))
+            teks[rid] = kalimat
+    return ulasan, prediksi, teks
+
+
+def test_peringkat_per_restoran_mengikuti_keluhan_restoran_itu() -> None:
+    ulasan, prediksi, teks = _ulasan_restoran()
+    hasil = keputusan_per_restoran(DecisionModule(), ulasan, prediksi, clean_text=teks)
+    assert list(hasil) == ["Bakmi B", "Sate A"]          # ulasan tanpa restoran tidak dikelompokkan
+    assert hasil["Sate A"].priorities[0].aspect == "pelayanan"
+    assert hasil["Bakmi B"].priorities[0].aspect == "harga"
+    assert hasil["Sate A"].n_reviews == 7 and hasil["Bakmi B"].n_reviews == 7
+
+
+def test_skor_per_restoran_memakai_rumus_dan_rentang_yang_sama() -> None:
+    ulasan, prediksi, teks = _ulasan_restoran()
+    for keputusan in keputusan_per_restoran(DecisionModule(), ulasan, prediksi, clean_text=teks).values():
+        assert [p.rank for p in keputusan.priorities] == [1, 2, 3, 4, 5]
+        for p in keputusan.priorities:
+            assert 0.0 <= p.priority <= 1.0
+            assert p.priority == pytest.approx(0.4 * p.volume + 0.4 * p.severity + 0.2 * p.diversity,
+                                               abs=1e-6)
+        assert keputusan.priorities[0].volume == 1.0   # min-max di dalam restoran

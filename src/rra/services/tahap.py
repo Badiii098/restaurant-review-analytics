@@ -208,11 +208,17 @@ def hasil(cfg: Config, run_id: int | None = None) -> dict | None:
 
 def analisis(cfg: Config) -> int:
     """Latih, analisis, dan simpan satu hasil baru; kembalikan nomornya."""
-    from rra.decision.severity import severity_map  # noqa: PLC0415
     from rra.pipeline import Pipeline  # noqa: PLC0415
 
     pipeline = Pipeline(cfg)
-    keluaran = pipeline.run()
+    return simpan(cfg, pipeline, pipeline.run())
+
+
+def simpan(cfg: Config, pipeline: Any, keluaran: Any) -> int:
+    """Simpan hasil gabungan, prediksi, dan peringkat per restoran; kembalikan nomornya."""
+    from rra.decision.per_restoran import keputusan_per_restoran  # noqa: PLC0415
+    from rra.decision.severity import severity_map  # noqa: PLC0415
+
     if keluaran.decision is None:
         raise RuntimeError("Pipeline tidak menghasilkan modul keputusan.")
     gudang = _gudang(cfg)
@@ -221,6 +227,11 @@ def analisis(cfg: Config) -> int:
                              severities=severity_map(ulasan), reviews=ulasan,
                              timings=keluaran.timings, config=cfg.as_dict())
     gudang.save_predictions(run_id, keluaran.predictions)
+    bersih = keluaran.clean_reviews
+    gudang.save_restaurant_priorities(run_id, keputusan_per_restoran(
+        pipeline.decision_module, ulasan, keluaran.predictions,
+        clean_text={c.review_id: c.text_clean for c in bersih},
+        clauses={c.review_id: c.clauses for c in bersih}, model_name=keluaran.model_name))
     return run_id
 
 

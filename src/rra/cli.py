@@ -181,7 +181,6 @@ def cmd_sample_data(args: argparse.Namespace, cfg: Config) -> int:
 
 
 def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
-    from rra.decision.severity import severity_map  # noqa: PLC0415
     from rra.pipeline import PERINGATAN_PILOT, Pipeline, sumber_label  # noqa: PLC0415
     from rra.report.report import ReportWriter, coverage_frame  # noqa: PLC0415
     from rra.storage.repository import ResultRepository  # noqa: PLC0415
@@ -210,18 +209,20 @@ def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
         print(f"  {aspect:<12}: {top}")
     print()
 
-    # Simpan ke basis data
+    # Simpan ke basis data (hasil gabungan + peringkat per restoran)
+    from rra.services.tahap import simpan  # noqa: PLC0415
+
     reviews = pipeline.load_reviews()
-    repository = ResultRepository(cfg.path("paths.db_path"))
-    run_id = repository.save_run(
-        model_name=output.model_name,
-        decision=decision,
-        severities=severity_map(reviews),
-        reviews=reviews,
-        timings=output.timings,
-        config=cfg.as_dict(),
-    )
-    repository.save_predictions(run_id, output.predictions)
+    run_id = simpan(cfg, pipeline, output)
+    per_restoran = ResultRepository(cfg.path("paths.db_path")).load_restaurant_priorities(run_id)
+    if per_restoran:
+        print("Prioritas pertama per restoran")
+        print("-" * 78)
+        for baris in per_restoran:
+            if baris["rank"] == 1:
+                print(f"  {baris['restaurant'][:40]:<40} {baris['label']:<12} "
+                      f"skor {baris['priority'] * 100:5.1f} / 100 ({baris['n_reviews']} ulasan)")
+        print()
     print(f"Hasil disimpan pada basis data: {cfg.path('paths.db_path')} (run_id={run_id})")
 
     if not args.no_report:
