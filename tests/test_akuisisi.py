@@ -1,0 +1,145 @@
+"""Jembatan hasil scraping ke kontrak ulasan mentah dan rekap Tabel 3.1 (FR-01)."""
+
+from __future__ import annotations
+
+import csv
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from rra.io_layer.akuisisi import baca_jsonl, batasi, hitung_tersedia, ke_kontrak, rekap, tandai
+from rra.io_layer.loader import ReviewLoader
+
+pytestmark = pytest.mark.kasus("U-09")
+
+ROOT = Path(__file__).resolve().parents[1]
+RENTANG = (2021, 2026)
+
+
+def _tulis(folder: Path, kode: str, baris: list[dict]) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{kode}_hasil.jsonl").write_text(
+        "".join(json.dumps({"kode_restoran": kode, **b}) + "\n" for b in baris), encoding="utf-8")
+
+
+def _contoh(folder: Path) -> None:
+    _tulis(folder, "r01", [
+        {"review_id": "a", "penulis": "Budi", "rating": 5, "teks": "Enak!", "tanggal": "2025-03-01"},
+        {"review_id": "b", "penulis": "Sari", "rating": 1, "teks": "", "tanggal": "2025-03-02"},
+        {"review_id": "c", "penulis": "Tono", "rating": 4, "teks": "👍👍 !!", "tanggal": "2025-03-03"},
+        {"review_id": "a", "penulis": "Budi", "rating": 5, "teks": "Enak!", "tanggal": "2025-03-01"},
+        {"review_id": "d", "penulis": "Budi", "rating": 5, "teks": "enak", "tanggal": "2025-03-04"},
+        {"review_id": "e", "penulis": "Ani", "rating": 2, "teks": "Lama", "tanggal": "2020-12-31"},
+        {"review_id": "f", "penulis": "Ani", "rating": 3, "teks": "Biasa", "tanggal": "2021-01-01"},
+        {"review_id": "g", "penulis": "Joe", "rating": 4,
+         "teks": "(Diterjemahkan oleh Google) Makanan enak (Asli) Good food", "tanggal": "2024-01-01"},
+        {"review_id": "h", "penulis": "Rina", "rating": 2, "teks": "Antri lama", "tanggal": None},
+    ])
+
+
+def test_setiap_jenis_ulasan_tak_sah_ditandai_bukan_dihapus(tmp_path: Path) -> None:
+    _contoh(tmp_path)
+    bertanda = {r["review_id"] + str(i): r for i, r in enumerate(tandai(baca_jsonl(tmp_path), RENTANG))}
+    assert len(bertanda) == 9
+    sah = sorted(r["review_id"] for r in bertanda.values() if r["sah"])
+    assert sah == ["a", "f"]
+    tanda = {k: [t for t in ("tanpa_teks", "hanya_simbol", "duplikat", "luar_rentang",
+                             "terjemahan_google") if r[t]] for k, r in bertanda.items()}
+    assert tanda["b1"] == ["tanpa_teks"]
+    assert tanda["c2"] == ["hanya_simbol"]
+    assert tanda["a3"] == ["duplikat"]          # review_id sama
+    assert tanda["d4"] == ["duplikat"]          # penulis + teks ternormalisasi sama
+    assert tanda["e5"] == ["luar_rentang"]
+    assert tanda["g7"] == ["terjemahan_google"]
+    assert tanda["h8"] == ["luar_rentang"]      # tanggal tak terbaca
+
+
+def test_ulasan_pendek_tetap_sah() -> None:
+    baris = [{"review_id": "x", "restaurant": "r01", "text": "ok", "date": "2023-01-01",
+              "rating": 4.0, "_penulis": ""}]
+    assert tandai(baris, RENTANG)[0]["sah"]
+
+
+def test_batas_mengambil_ulasan_sah_terbaru_dan_deterministik() -> None:
+    baris = [{"review_id": f"id{i:04d}", "restaurant": "r01", "text": f"ulasan {i}",
+              "date": f"202{1 + i % 6}-0{1 + i % 9}-1{i % 10}", "rating": 4.0, "_penulis": ""}
+             for i in range(900)]
+    bertanda = tandai(baris, RENTANG)
+    dipakai = batasi(bertanda, 625)
+    assert len(dipakai) == 625
+    tanggal_dipakai = min(r["date"] for r in dipakai)
+    assert all(r["date"] <= tanggal_dipakai for r in bertanda if r not in dipakai)
+    assert [r["review_id"] for r in batasi(list(reversed(bertanda)), 625)] == \
+        [r["review_id"] for r in dipakai]
+
+
+def test_restoran_di_bawah_batas_memakai_semua_dan_hanya_sampel(tmp_path: Path) -> None:
+    _contoh(tmp_path / "a")
+    _tulis(tmp_path / "a", "r02", [{"review_id": f"z{i}", "teks": f"mantap {i}",
+                                    "tanggal": "2026-06-01"} for i in range(3)])
+    bertanda = tandai(baca_jsonl(tmp_path / "a"), RENTANG)
+    assert hitung_tersedia(bertanda) == {"r01": 2, "r02": 3}
+    dipakai = batasi(bertanda, 625, restoran=["r02"])
+    assert {r["restaurant"] for r in dipakai} == {"r02"} and len(dipakai) == 3
+    ringkas = rekap([{"kode": "r01", "nama": "A"}, {"kode": "r02", "nama": "B"}],
+                    bertanda, dipakai, 625, ["r02"])
+    assert (ringkas[0]["mentah"], ringkas[0]["tersedia"], ringkas[0]["dipakai"]) == (9, 2, 0)
+    assert (ringkas[1]["tersedia"], ringkas[1]["target"], ringkas[1]["sampel"]) == (3, 3, True)
+
+
+def test_keluaran_memenuhi_kontrak_tanpa_penulis(tmp_path: Path) -> None:
+    _contoh(tmp_path)
+    kontrak = ke_kontrak(batasi(tandai(baca_jsonl(tmp_path), RENTANG), 625))
+    assert all(set(r) == {"review_id", "text", "rating", "date", "restaurant"} for r in kontrak)
+    berkas = tmp_path / "reviews.csv"
+    with berkas.open("w", encoding="utf-8", newline="") as handle:
+        penulis = csv.DictWriter(handle, fieldnames=list(kontrak[0]))
+        penulis.writeheader()
+        penulis.writerows(kontrak)
+    ulasan = ReviewLoader.from_csv(berkas)
+    assert [u.review_id for u in ulasan] == ["a", "f"]
+    assert "Budi" not in berkas.read_text(encoding="utf-8")
+
+
+def _proyek(tmp_path: Path, sampel: bool) -> Path:
+    (tmp_path / "config").mkdir()
+    for nama in ("default.yaml", "model_svm.yaml"):
+        shutil.copy(ROOT / "config" / nama, tmp_path / "config" / nama)
+    kepala = "kode,nama,query,kota,kategori,target_ulasan,aktif" + (",sampel,target_sampel" if sampel else "")
+    isi = [kepala, "r01,Satu,q,Jakarta,K1,280,1" + (",1,2" if sampel else ""),
+           "r02,Dua,q,Bogor,K2,280,1" + (",0," if sampel else "")]
+    (tmp_path / "config" / "restaurants.csv").write_text("\n".join(isi) + "\n", encoding="utf-8")
+    _contoh(tmp_path / "data" / "raw" / "maps")
+    return tmp_path
+
+
+def _jalankan(root: Path) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(ROOT / "scripts" / "scraping" / "siapkan_ulasan.py"),
+                           "--root", str(root)], capture_output=True, text=True)
+
+
+def test_skrip_tanpa_sampel_menulis_rekap_saja(tmp_path: Path) -> None:
+    root = _proyek(tmp_path, sampel=False)
+    proses = _jalankan(root)
+    assert proses.returncode == 2, proses.stderr
+    assert "pilih_restoran.py --tulis" in proses.stderr
+    assert (root / "reports" / "rekap_restoran.csv").exists()
+    assert not (root / "data" / "raw" / "reviews.csv").exists()
+
+
+def test_skrip_dengan_sampel_menulis_kontrak_dan_tabel(tmp_path: Path) -> None:
+    root = _proyek(tmp_path, sampel=True)
+    proses = _jalankan(root)
+    assert proses.returncode == 0, proses.stderr
+    ulasan = ReviewLoader.from_csv(root / "data" / "raw" / "reviews.csv")
+    assert len(ulasan) == 2 and {u.restaurant for u in ulasan} == {"r01"}
+    tabel = (root / "reports" / "tabel_3_1.md").read_text(encoding="utf-8")
+    assert "| r01 | Satu | Jakarta | K1 | 2 | 2 |" in tabel
+    meta = json.loads((root / "data" / "reference" / "dataset_meta.json").read_text(encoding="utf-8"))
+    assert meta["data_contoh"] is False
+    audit = (root / "data" / "processed" / "scraping" / "ulasan_bertanda.csv").read_text(encoding="utf-8")
+    assert audit.count("\n") == 10 and "Budi" not in audit

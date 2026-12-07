@@ -94,7 +94,12 @@ def test_load_sample_tanpa_kolom_kosong(tmp_path: Path) -> None:
 
 
 def test_hitung_ulasan_dalam_rentang(tmp_path: Path) -> None:
-    baris = [{"tanggal": "2020-05-01"}, {"tanggal": "2021-01-02"}, {"tanggal": "2026-12-31"}, {}]
+    baris = [{"review_id": "a", "teks": "enak sekali", "tanggal": "2020-05-01"},
+             {"review_id": "b", "teks": "pelayanan ramah", "tanggal": "2021-01-02"},
+             {"review_id": "c", "teks": "parkir sempit", "tanggal": "2026-12-31"},
+             {"review_id": "d", "teks": "", "tanggal": "2024-01-01"},          # tanpa teks
+             {"review_id": "b", "teks": "pelayanan ramah", "tanggal": "2021-01-02"},  # duplikat
+             {"review_id": "e", "teks": "harga mahal"}]                         # tanggal tak terbaca
     (tmp_path / "r01_hasil.jsonl").write_text(
         "\n".join(json.dumps(b) for b in baris) + "\n", encoding="utf-8")
     assert hitung_ulasan_dalam_rentang(tmp_path, (2021, 2026)) == {"r01": 2}
@@ -125,7 +130,8 @@ def test_skrip_pilih_restoran_menulis_kolom_sampel(tmp_path: Path) -> None:
     maps.mkdir(parents=True)
     for i in range(1, 13):
         (maps / f"r{i:02d}_hasil.jsonl").write_text(
-            "".join(json.dumps({"tanggal": "2024-01-01"}) + "\n" for _ in range(50 * i)),
+            "".join(json.dumps({"review_id": f"r{i}-{j}", "teks": f"ulasan nomor {j}",
+                                "tanggal": "2024-01-01"}) + "\n" for j in range(50 * i)),
             encoding="utf-8")
     proses = subprocess.run([sys.executable, str(ROOT / "scripts" / "pilih_restoran.py"),
                              "--root", str(tmp_path), "--tulis"], capture_output=True, text=True)

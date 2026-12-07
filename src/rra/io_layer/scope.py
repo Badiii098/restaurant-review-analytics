@@ -11,7 +11,6 @@ di ``config/restaurants.csv`` agar alasan pengeluarannya dapat ditelusuri.
 from __future__ import annotations
 
 import csv
-import json
 from pathlib import Path
 from typing import Iterable, Mapping
 
@@ -51,23 +50,20 @@ def load_sample(path: Path) -> list[dict]:
 
 
 def hitung_ulasan_dalam_rentang(maps_dir: Path, rentang: tuple[int, int]) -> dict[str, int]:
-    """Jumlah ulasan per kode restoran yang tahunnya berada dalam ``rentang`` (inklusif)."""
-    folder = Path(maps_dir)
-    if not folder.is_dir():
+    """Jumlah ulasan **sah** per kode restoran dalam ``rentang`` tahun (inklusif).
+
+    Sah = berteks, bukan simbol saja, bukan duplikat, bukan terjemahan otomatis
+    (lihat :mod:`rra.io_layer.akuisisi`), sehingga urutan purposive memakai angka
+    yang sama dengan kolom "Ulasan 2021–2026" pada Tabel 3.1.
+    """
+    from rra.io_layer.akuisisi import baca_jsonl, hitung_tersedia, tandai  # noqa: PLC0415
+
+    baris = baca_jsonl(Path(maps_dir))
+    if not baris:
         return {}
-    awal, akhir = rentang
-    hasil: dict[str, int] = {}
-    for berkas in sorted(folder.glob("*_hasil.jsonl")):
-        kode = berkas.name.removesuffix("_hasil.jsonl")
-        n = 0
-        for baris in berkas.open(encoding="utf-8"):
-            if not baris.strip():
-                continue
-            tahun = (json.loads(baris).get("tanggal") or "")[:4]
-            if tahun.isdigit() and awal <= int(tahun) <= akhir:
-                n += 1
-        hasil[kode] = n
-    return hasil
+    kode = {r["restaurant"] for r in baris}
+    jumlah = hitung_tersedia(tandai(baris, rentang))
+    return {k: int(jumlah.get(k, 0)) for k in sorted(kode)}
 
 
 def pilih_sampel(kandidat: Iterable[Mapping[str, str]], jumlah_dalam_rentang: Mapping[str, int],
