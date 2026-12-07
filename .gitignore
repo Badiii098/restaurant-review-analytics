@@ -30,6 +30,8 @@ data/raw/*.json
 data/raw/*.html
 data/raw/cache/
 data/reference/labels.csv
+data/reference/labels_pilot.csv
+data/reference/pilot/
 data/reference/anotator_*.csv
 data/reference/pertentangan.csv
 data/reference/*.json

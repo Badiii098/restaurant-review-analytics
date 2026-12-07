@@ -155,7 +155,30 @@ python scripts/merge_labels.py
 
 Panduan anotasi lengkap: [`docs/ANOTASI.md`](docs/ANOTASI.md).
 
-### 5.1 Mengambil data langsung dari Google Maps
+### 5.1 Iterasi prototipe 1: dari hasil scraping sampai prioritas per restoran
+
+Iterasi 1 memakai **label pilot** (±120 ulasan, satu anotator) sambil menunggu
+500 label final. Semua angka model dari label pilot ditandai `pilot` pada catatan
+iterasi, basis data, API, dan halaman, dan **tidak boleh dikutip sebagai hasil Bab IV**.
+
+```bash
+# 1. tandai ulasan (tanpa teks, simbol saja, duplikat, luar 2021–2026, terjemahan) + rekap kandidat
+python scripts/scraping/siapkan_ulasan.py
+# 2. tetapkan 8 restoran sampel (urut ulasan sah 2021–2026, maks 2 per kategori)
+python scripts/pilih_restoran.py --tulis
+# 3. tulis data/raw/reviews.csv (625 ulasan sah terbaru per restoran) dan reports/tabel_3_1.md
+python scripts/scraping/siapkan_ulasan.py
+# 4. label pilot: isi data/reference/pilot/anotasi_pilot.csv, lalu gabungkan
+python scripts/make_annotation_template.py --pilot 120
+python scripts/merge_labels.py --pilot
+# 5. Macro-F1 validasi silang (benih 42) dan analisis per restoran
+python -m rra.cli --override config/pilot.yaml evaluate --iterasi 1 --catatan "label pilot"
+python -m rra.cli --override config/pilot.yaml run
+# 6. halaman http://127.0.0.1:8000/hasil/restoran (API: /api/v1/prioritas/restoran)
+python -m rra.cli serve
+```
+
+### 5.2 Mengambil data langsung dari Google Maps
 
 Bila data belum ada, gunakan skrip akuisisi berbasis **Brave + Playwright**:
 
