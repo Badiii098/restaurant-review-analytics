@@ -168,3 +168,29 @@ def test_ambil_berstrata_proporsional_dan_lengkap() -> None:
     assert len(hasil) == 500 and hasil["review_id"].is_unique
     assert hasil["restaurant"].value_counts().to_dict() == {"A": 300, "B": 150, "C": 50}
     assert ambil_berstrata(frame, 500, "restaurant", seed=42)["review_id"].tolist() == hasil["review_id"].tolist()
+
+
+def test_pilih_restoran_menolak_menulis_bila_kandidat_belum_di_scrape(tmp_path: Path) -> None:
+    import shutil
+    import subprocess
+    import sys
+
+    (tmp_path / "config").mkdir()
+    for nama in ("default.yaml", "model_svm.yaml"):
+        shutil.copy(ROOT / "config" / nama, tmp_path / "config" / nama)
+    baris = ["kode,nama,query,kota,kategori,target_ulasan,aktif"]
+    baris += [f"r{i:02d},R{i},q,Jakarta,K{i},280,1" for i in range(1, 10)]
+    daftar = tmp_path / "config" / "restaurants.csv"
+    daftar.write_text("\n".join(baris) + "\n", encoding="utf-8")
+    maps = tmp_path / "data" / "raw" / "maps"
+    maps.mkdir(parents=True)
+    for i in range(1, 9):                       # r09 belum di-scrape
+        (maps / f"r{i:02d}_hasil.jsonl").write_text(
+            json.dumps({"review_id": f"r{i}", "teks": "enak", "tanggal": "2024-01-01"}) + "\n",
+            encoding="utf-8")
+    perintah = [sys.executable, str(ROOT / "scripts" / "pilih_restoran.py"), "--root", str(tmp_path), "--tulis"]
+    proses = subprocess.run(perintah, capture_output=True, text=True)
+    assert proses.returncode == 3 and "r09" in proses.stderr
+    assert "sampel" not in daftar.read_text(encoding="utf-8").splitlines()[0]
+    assert subprocess.run([*perintah, "--paksa"], capture_output=True, text=True).returncode == 0
+    assert len(load_sample(daftar)) == 8

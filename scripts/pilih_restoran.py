@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from rra.config import Config  # noqa: E402
+from rra.io_layer.akuisisi import BERHENTI_BATAS_BAWAH, baca_meta  # noqa: E402
 from rra.io_layer.scope import (  # noqa: E402
     hitung_ulasan_dalam_rentang,
     load_active_restaurants,
@@ -43,6 +44,8 @@ def main() -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=str(ROOT))
     parser.add_argument("--tulis", action="store_true", help="Tulis hasil ke restaurants.csv.")
+    parser.add_argument("--paksa", action="store_true",
+                        help="Tetap tulis walau ada kandidat aktif yang belum di-scrape.")
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
@@ -58,6 +61,8 @@ def main() -> int:
         return 1
 
     kandidat = load_active_restaurants(daftar)
+    meta = baca_meta(root / "data" / "raw" / "maps")
+    belum = [r["kode"] for r in kandidat if r["kode"] not in jumlah]
     terpilih = pilih_sampel(kandidat, jumlah, n=n,
                             maks_per_kategori=int(cfg.get("sampling.maks_per_kategori", 2)))
     kode_terpilih = {r["kode"] for r in terpilih}
@@ -68,10 +73,20 @@ def main() -> int:
     for urut, row in enumerate(terpilih, start=1):
         target = target_per_restoran(jumlah.get(row["kode"], 0), batas)
         total += target
+        bawah = (meta.get(row["kode"], {}).get("berhenti") in BERHENTI_BATAS_BAWAH
+                 or meta.get(row["kode"], {}).get("status") == "tidak_terurut")
+        tersedia = ("≥" if bawah else "") + str(jumlah.get(row["kode"], 0))
         print(f"  {urut}. {row['kode']}  {row.get('nama', ''):40s} {row.get('kategori', ''):22s} "
-              f"tersedia {jumlah.get(row['kode'], 0):5d}  target {target}")
+              f"tersedia {tersedia:>6s}  target {target}")
     print(f"Target total: {total}")
+    if belum:
+        print(f"\nBelum di-scrape ({len(belum)} kandidat aktif): {', '.join(belum)}. "
+              "Urutan purposive belum final.", file=sys.stderr)
 
+    if args.tulis and belum and not args.paksa:
+        print("Sampel TIDAK ditulis: scrape dulu semua kandidat aktif "
+              "(atau pakai --paksa bila memang disengaja).", file=sys.stderr)
+        return 3
     if args.tulis:
         with daftar.open(encoding="utf-8", newline="") as handle:
             pembaca = csv.DictReader(handle)
