@@ -11,6 +11,7 @@ import { KebutuhanPage } from "./pages/Kebutuhan";
 import { DesainPage } from "./pages/Desain";
 import { IterasiPage } from "./pages/Iterasi";
 import { HasilPage } from "./pages/Hasil";
+import { PrioritasRestoranPage } from "./pages/PrioritasRestoran";
 import { PengujianPage } from "./pages/Pengujian";
 import { PakarPage } from "./pages/Pakar";
 import { KesimpulanPage } from "./pages/Kesimpulan";
@@ -30,6 +31,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="desain" element={<DesainPage />} />
             <Route path="iterasi" element={<IterasiPage />} />
             <Route path="hasil" element={<HasilPage />} />
+            <Route path="hasil/restoran" element={<PrioritasRestoranPage />} />
             <Route path="pengujian" element={<PengujianPage />} />
             <Route path="pakar" element={<PakarPage />} />
             <Route path="kesimpulan" element={<KesimpulanPage />} />

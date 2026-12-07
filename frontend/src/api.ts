@@ -72,6 +72,17 @@ export interface Hipotesis extends Belum {
   statistik: Record<string, unknown> | null; tolak_h0: boolean | null;
 }
 export interface DaftarHipotesis extends Belum { hipotesis: Hipotesis[] }
+export interface RestoranPrioritas {
+  id: string; kode: string | null; nama: string; kota: string; kategori: string;
+  n_ulasan: number; prioritas: Prioritas[];
+}
+/** Peringkat aspek per restoran. `sumber_label` = "pilot" berarti angka model belum final. */
+export interface PrioritasRestoran extends Belum {
+  run: { run_id: number; created_at: string; model_name: string; n_reviews: number;
+         weights: Record<string, number> } | null;
+  sumber_label: string | null; n_label: number | null; data_contoh: boolean;
+  peringatan: string[]; restoran: RestoranPrioritas[];
+}
 
 async function ambil<T>(jalur: string, init?: RequestInit): Promise<T> {
   const respons = await fetch(`/api/v1/${jalur}`, init);
@@ -94,5 +105,6 @@ export const api = {
   pengujian: () => ambil<Pengujian>("pengujian"),
   pakar: () => ambil<Pakar>("pakar"),
   hipotesis: () => ambil<DaftarHipotesis>("hipotesis"),
+  prioritasRestoran: () => ambil<PrioritasRestoran>("prioritas/restoran"),
   analisis: () => ambil<{ run_id: number }>("analisis", { method: "POST" }),
 };

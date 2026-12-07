@@ -112,3 +112,29 @@ def test_knf03_peringkat_tampil_3_detik(alamat: str, peramban) -> None:
         waktu.append(time.perf_counter() - mulai)
         konteks.close()
     assert statistics.mean(waktu) <= 3.0, waktu
+
+
+@pytest.mark.kasus("S-03")
+def test_prioritas_restoran_halaman_sama_dengan_api(alamat: str, peramban) -> None:
+    import httpx
+
+    api = httpx.get(f"{alamat}/api/v1/prioritas/restoran").json()
+    assert api["status"] == "selesai" and api["peringatan"]
+    halaman = peramban.new_page()
+    galat: list[str] = []
+    halaman.on("pageerror", lambda e: galat.append(str(e)))
+    halaman.goto(alamat + "/hasil/restoran")
+    sync_api.expect(halaman.locator("h1")).to_contain_text("Prioritas per restoran", timeout=10_000)
+    spanduk = halaman.get_by_role("alert", name="Peringatan asal angka")
+    for teks in api["peringatan"]:
+        sync_api.expect(spanduk).to_contain_text(teks)
+    baris = halaman.locator("table").first.locator("tbody tr")
+    sync_api.expect(baris).to_have_count(5)
+    pertama = api["restoran"][0]["prioritas"][0]
+    assert pertama["label"] in baris.first.inner_text()
+    assert f"{pertama['priority'] * 100:.1f}".replace(".", ",") in baris.first.inner_text()
+    kedua = api["restoran"][1]
+    halaman.get_by_label("Restoran").select_option(kedua["id"])
+    sync_api.expect(baris.first).to_contain_text(kedua["prioritas"][0]["label"])
+    assert galat == []
+    halaman.close()

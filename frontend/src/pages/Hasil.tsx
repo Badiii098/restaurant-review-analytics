@@ -4,6 +4,7 @@ import { api, type Frasa, type Prioritas, type Rekomendasi } from "../api";
 import { BelumTersedia } from "../components/BelumTersedia";
 import { Chip, Kartu, Kepala, Stat } from "../components/Kartu";
 import { Muat } from "../components/Muat";
+import { Link } from "react-router-dom";
 import { angka, skor100, waktu } from "../format";
 
 export function TabelPrioritas({ prioritas }: { prioritas: Prioritas[] }) {
@@ -69,7 +70,8 @@ export function HasilPage() {
   return (
     <>
       <Kepala no={6} judul="Hasil & prioritas perbaikan">
-        Skor prioritas = 0,4·Volume + 0,4·Keparahan + 0,2·Keragaman, ditampilkan pada skala 0–100. Setiap komponen tersimpan sebagai bahan audit.
+        Skor prioritas = 0,4·Volume + 0,4·Keparahan + 0,2·Keragaman, ditampilkan pada skala 0–100. Setiap komponen tersimpan sebagai bahan audit.{" "}
+        <Link to="/hasil/restoran">Lihat peringkat per restoran</Link>
       </Kepala>
       <Muat q={q}>{(d) => d.status !== "selesai" || !d.run ? <BelumTersedia langkah={d.langkah} /> : (
         <>
