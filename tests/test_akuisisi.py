@@ -13,10 +13,12 @@ from pathlib import Path
 import pytest
 
 from rra.io_layer.akuisisi import (
+    alasan_berhenti_habis,
     baca_jsonl,
     baca_meta,
     batasi,
     hitung_tersedia,
+    jumlah_dari_teks,
     ke_kontrak,
     lewat_batas_tahun,
     rekap,
@@ -197,3 +199,13 @@ def test_batas_pengaman_ditulis_sebagai_batas_bawah(tmp_path: Path) -> None:
     assert "| r01 | A |  |  | ≥4 | 4 |" in tabel and "| r02 | B |  |  | 2 | 2 |" in tabel
     assert "| ≥6 | 6 |" in tabel and "batas bawah" in tabel
     assert "≥" not in tabel_markdown(ringkas[1:], RENTANG, 625)
+
+
+def test_jumlah_google_dan_alasan_habis_atau_macet() -> None:
+    assert jumlah_dari_teks("(1.234)") == 1234
+    assert jumlah_dari_teks("1,234 ulasan") == 1234
+    assert jumlah_dari_teks("12.345\u00a0ulasan") == 12345
+    assert jumlah_dari_teks("") is None and jumlah_dari_teks(None) is None
+    assert alasan_berhenti_habis(950, 1000) == "habis"
+    assert alasan_berhenti_habis(400, 1000) == "macet"
+    assert alasan_berhenti_habis(400, None) == "habis"

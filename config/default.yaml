@@ -94,6 +94,7 @@ sampling:
   rentang_tahun: [2021, 2026]
   maks_per_kategori: 2
   batas_target: 625          # target per restoran = min(tersedia, 625)
+  pengaman_kartu: 3000       # scraping: batas pengaman kartu per restoran (≥ bila tercapai)
 
 # ---------------------------------------------------------------
 # LAPISAN 1 — Akuisisi data

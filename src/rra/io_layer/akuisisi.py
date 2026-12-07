@@ -40,6 +40,24 @@ _BUKAN_KATA = re.compile(r"[^a-z0-9\s]")
 _SPASI = re.compile(r"\s+")
 
 
+#: Alasan berhenti yang membuat ``Tersedia`` hanya batas bawah: batas pengaman
+#: jumlah kartu, atau daftar berhenti memuat jauh sebelum total yang ditampilkan Google.
+BERHENTI_BATAS_BAWAH = ("batas_pengaman", "macet")
+
+
+def jumlah_dari_teks(teks: str | None) -> int | None:
+    """Angka total ulasan dari label Google Maps, mis. ``"(1.234)"`` atau ``"1,234 ulasan"``."""
+    angka = re.sub(r"[.,\s\u00a0]", "", re.sub(r"[^\d.,\s\u00a0]", " ", teks or "").strip())
+    return int(angka) if angka.isdigit() else None
+
+
+def alasan_berhenti_habis(kartu: int, jumlah_google: int | None, ambang: float = 0.9) -> str:
+    """``habis`` bila daftar benar-benar habis, ``macet`` bila berhenti jauh di bawah total Google."""
+    if jumlah_google and kartu < ambang * jumlah_google:
+        return "macet"
+    return "habis"
+
+
 def lewat_batas_tahun(tanggal: Sequence[date | None], tahun_awal: int, beruntun: int = 20) -> bool:
     """Benar bila ``beruntun`` tanggal terbaca terakhir semuanya sebelum 1 Januari ``tahun_awal``.
 
@@ -116,6 +134,11 @@ def tandai(baris: Sequence[Mapping[str, Any]], rentang: tuple[int, int]) -> list
     return hasil
 
 
+def _batas_bawah(meta: Mapping[str, Any]) -> bool:
+    """Batas pengaman/macet, atau urutan "Terbaru" gagal sehingga aturan tahun tidak sah."""
+    return meta.get("berhenti") in BERHENTI_BATAS_BAWAH or meta.get("status") == "tidak_terurut"
+
+
 def baca_meta(maps_dir: Path) -> dict[str, dict[str, Any]]:
     """Isi ``<kode>_hasil.meta.json`` per kode (alasan berhenti, jumlah kartu, aturan)."""
     folder = Path(maps_dir)
@@ -171,8 +194,9 @@ def rekap(kandidat: Sequence[Mapping[str, str]], bertanda: Sequence[Mapping[str,
     """Satu baris per kandidat: jumlah per tanda, tersedia, target, dan yang dipakai.
 
     ``meta`` (dari :func:`baca_meta`) mengisi ``berhenti``; ``tersedia_batas_bawah``
-    benar bila pengambilan dihentikan batas pengaman sehingga ulasan dalam
-    rentang mungkin lebih banyak daripada yang terambil.
+    benar bila pengambilan dihentikan batas pengaman atau macet (lihat
+    :data:`BERHENTI_BATAS_BAWAH`), sehingga ulasan dalam rentang mungkin lebih
+    banyak daripada yang terambil.
     """
     sampel = set(sampel)
     meta = meta or {}
@@ -192,7 +216,7 @@ def rekap(kandidat: Sequence[Mapping[str, str]], bertanda: Sequence[Mapping[str,
             "tersedia": tersedia, "target": min(tersedia, int(batas)),
             "dipakai": int(n_dipakai.get(kode, 0)), "sampel": kode in sampel,
             "berhenti": str(meta.get(kode, {}).get("berhenti") or ""),
-            "tersedia_batas_bawah": meta.get(kode, {}).get("berhenti") == "batas_pengaman",
+            "tersedia_batas_bawah": _batas_bawah(meta.get(kode, {})),
         })
     return hasil
 
@@ -219,6 +243,6 @@ def tabel_markdown(baris: Sequence[Mapping[str, Any]], rentang: tuple[int, int],
                f"tahun {awal}–{akhir}, bukan terjemahan otomatis. Pengambilan berurut \"Terbaru\" "
                f"dan berhenti saat ulasan sebelum {awal} muncul atau ulasan habis.*\n")
     if ada_bawah:
-        catatan += ("*≥ = pengambilan dihentikan batas pengaman jumlah ulasan, sehingga angka "
-                    "adalah batas bawah ulasan yang tersedia.*\n")
+        catatan += ("*≥ = pengambilan dihentikan batas pengaman jumlah ulasan atau daftar berhenti "
+                    "memuat sebelum habis, sehingga angka adalah batas bawah ulasan yang tersedia.*\n")
     return f"**Tabel 3.1** Sampel purposive restoran dan target ulasan\n\n{kepala}{isi}{total}\n{catatan}"

@@ -7,7 +7,7 @@ Kenapa perlu login sekali?
     Sejak 2026 Google Maps menampilkan maksimum 10 ulasan untuk pengunjung
     yang belum masuk, lalu memasang dinding login ("Login untuk menikmati
     fitur terbaik dari Google Maps") ketika tombol "Lihat ulasan lainnya"
-    diklik. Agar bisa menggulir sampai 400 ulasan per restoran, sesi harus
+    diklik. Agar bisa menggulir seluruh ulasan per restoran, sesi harus
     sudah login. Login dilakukan SEKALI secara manual pada profil
     `.browser-profile/`; sesi tersimpan dan dipakai lagi pada run berikutnya.
 
@@ -15,19 +15,29 @@ Pemakaian
     # 1) login sekali (jendela terbuka; login manual; skrip menunggu)
     python scripts/scraping/scrape_maps.py --login
 
-    # 2) uji 2 restoran x 60 ulasan
+    # 2) uji 2 restoran x 60 ulasan berteks
     python scripts/scraping/scrape_maps.py --pilot
 
-    # 3) pengambilan penuh sesuai config/restaurants.csv
-    python scripts/scraping/scrape_maps.py
+    # 3) pengambilan penuh sesuai config/restaurants.csv (boleh dicicil)
+    python scripts/scraping/scrape_maps.py --only r01,r02,r03
+
+Aturan berhenti (BAB III)
+    Ulasan diurutkan "Terbaru" lalu digulir sampai 20 ulasan beruntun
+    bertanggal sebelum awal rentang (``--sampai-tahun``, bawaan dari
+    ``sampling.rentang_tahun`` = 2021), atau sampai ulasan habis. Batas
+    pengaman: ``--maks-kartu`` (bawaan ``sampling.pengaman_kartu`` = 3000).
+    Semua kartu disimpan, termasuk ulasan tanpa teks, agar dapat ditandai
+    (bukan dihapus) oleh ``siapkan_ulasan.py``. Alasan berhenti dicatat di
+    meta: batas_tahun | habis | macet | batas_pengaman | target; "macet" dan
+    "batas_pengaman" membuat jumlah tersedia menjadi batas bawah (≥).
 
     # 4) memakai Brave yang sudah jalan dengan port debug
     brave-browser --remote-debugging-port=9222 --user-data-dir="$HOME/.config/brave-debug" &
     python scripts/scraping/scrape_maps.py --cdp http://127.0.0.1:9222 --limit 3
 
 Keluaran
-    data/raw/maps/<kode>_<slug>.jsonl     satu baris = satu ulasan
-    data/raw/maps/<kode>_<slug>.meta.json info tempat + status pengambilan
+    data/raw/maps/<kode>_hasil.jsonl      satu baris = satu ulasan (akumulatif, dedup review_id)
+    data/raw/maps/<kode>_hasil.meta.json  info tempat, alasan berhenti, aturan
     logs/scraping/run_<stempel>.json      ringkasan satu kali jalan
 """
 from __future__ import annotations
@@ -42,17 +52,24 @@ import subprocess
 import sys
 import urllib.request
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
 from playwright.sync_api import TimeoutError as PWTimeout
 from playwright.sync_api import sync_playwright
 
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(ROOT / "src"))
 from utils_teks import normalize_text, parse_date, parse_rating  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[2]
+from rra.io_layer.akuisisi import (  # noqa: E402
+    alasan_berhenti_habis,
+    jumlah_dari_teks,
+    lewat_batas_tahun,
+)
+
 CONFIG = ROOT / "config" / "restaurants.csv"
 RAW_DIR = ROOT / "data" / "raw" / "maps"
 LOG_DIR = ROOT / "logs" / "scraping"
@@ -201,15 +218,42 @@ JS_INFO_TEMPAT = """
 }
 """
 
+#: Kartu ulasan teratas (bukan elemen bersarang ber-data-review-id) yang belum dipanen.
+_JS_KARTU_BARU = """
+  [...document.querySelectorAll('div[data-review-id]')]
+    .filter(k => !k.dataset.rra && !(k.parentElement && k.parentElement.closest('div[data-review-id]')))
+"""
+
+#: Klik "Lainnya" di kartu yang belum dipanen agar teks panjang tidak terpotong.
+JS_BUKA_TEKS_PANJANG = """
+() => {
+  let n = 0;
+  for (const k of""" + _JS_KARTU_BARU + """) {
+    for (const b of k.querySelectorAll('button')) {
+      const label = (b.getAttribute('aria-label') || '').trim();
+      const isi = (b.innerText || '').trim();
+      if (b.classList.contains('w8nwRe') || /^(lihat lainnya|see more)$/i.test(label)
+          || /^(lainnya|more)$/i.test(isi)) {
+        if (b.getAttribute('aria-expanded') === 'true') continue;
+        b.click(); n++;
+      }
+    }
+  }
+  return n;
+}
+"""
+
+#: Panen bertahap: hanya kartu baru, lalu tandai data-rra agar tidak dibaca ulang.
 JS_AMBIL_ULASAN = """
 () => {
-  return [...document.querySelectorAll('div[data-review-id]')].map(k => {
+  return (""" + _JS_KARTU_BARU + """).map(k => {
     const penulis = k.querySelector('.d4r55');
     const ratingEl = k.querySelector('span[role="img"][aria-label]');
     const teksEl = k.querySelector('.wiI7pd') || k.querySelector('.MyEned span');
     const tgl = k.querySelector('span.rsqaWe');
     const suka = k.querySelector('button[aria-label*="Suka"], span[aria-label*="Suka"]');
     const resp = k.querySelector('.CDe7pd .wiI7pd');
+    k.dataset.rra = '1';
     return {
       review_id: k.getAttribute('data-review-id'),
       penulis: penulis ? penulis.innerText.trim() : '',
@@ -218,7 +262,8 @@ JS_AMBIL_ULASAN = """
       teks: teksEl ? teksEl.innerText.replace(/\\n+/g, ' ').trim() : '',
       respons_pemilik: resp ? resp.innerText.replace(/\\n+/g, ' ').trim() : '',
       suka_teks: suka ? (suka.getAttribute('aria-label') || suka.innerText || '').trim() : '',
-      local_guide: /\\.Local Guide/i.test(k.innerText) ? 1 : 0
+      local_guide: /\\.Local Guide/i.test(k.innerText) ? 1 : 0,
+      terjemahan: /diterjemahkan oleh google|translated by google/i.test(k.innerText) ? 1 : 0
     };
   });
 }
@@ -453,54 +498,105 @@ def sortir_terbaru(page, verbose: bool = True) -> bool:
 
 
 def panen(page) -> list[dict]:
+    """Kartu baru saja; tombol "Lainnya" diklik lebih dulu agar teks utuh."""
     try:
+        if page.evaluate(JS_BUKA_TEKS_PANJANG):
+            page.wait_for_timeout(450)
         return page.evaluate(JS_AMBIL_ULASAN) or []
     except Exception:
         return []
 
 
-def kumpulkan(page, target: int, max_scroll: int, verbose: bool = True):
-    """Gulir panel ulasan dengan roda mouse sampai target/macet.
+def kumpulkan(page, *, sampai_tahun: int, maks_kartu: int, max_scroll: int,
+              target: int | None = None, hari_ini: date | None = None,
+              jumlah_google: int | None = None, simpan_antara=None, tiap: int = 500,
+              jeda: tuple[float, float] = (1.1, 1.8), verbose: bool = True):
+    """Gulir panel ulasan dengan roda mouse sesuai aturan berhenti BAB III.
 
-    Google Maps hanya memuat batch ulasan berikutnya (20 kartu) bila menerima
-    event wheel asli di atas panel; menyetel scrollTop / window.scrollBy tidak
-    memicu pemuatan.
+    Google Maps hanya memuat batch ulasan berikutnya bila menerima event wheel
+    asli di atas panel; menyetel scrollTop / window.scrollBy tidak memicu
+    pemuatan. Semua kartu ber-``review_id`` disimpan, termasuk yang tanpa teks.
+
+    Berhenti (``stat["berhenti"]``):
+      target          ``target`` ulasan berteks tercapai (mode --pilot)
+      batas_tahun     20 ulasan beruntun bertanggal sebelum ``sampai_tahun``
+      batas_pengaman  ``maks_kartu`` kartu atau ``max_scroll`` gulir tercapai
+      habis / macet   tidak ada kartu baru; "macet" bila masih jauh di bawah
+                      ``jumlah_google`` (total ulasan yang ditampilkan Google)
     """
+    hari_ini = hari_ini or datetime.now(timezone.utc).date()
     kumpulan: dict[str, dict] = {}
+    tanggal: list[date | None] = []
+    sejak_simpan = 0
 
-    def serap() -> None:
+    def serap() -> int:
+        baru = 0
         for item in panen(page):
             rid = item.get("review_id")
-            if rid and item.get("teks") and rid not in kumpulan:
+            if rid and rid not in kumpulan:
                 kumpulan[rid] = item
+                tanggal.append(parse_date(item.get("tanggal_teks", ""), hari_ini)[0])
+                baru += 1
+        return baru
+
+    def berteks() -> int:
+        return sum(1 for r in kumpulan.values() if (r.get("teks") or "").strip())
+
+    def stat(gulir: int, berhenti: str | None) -> dict:
+        terbaca = [t for t in tanggal if t is not None]
+        return {"gulir": gulir, "kartu": len(kumpulan), "berteks": berteks(),
+                "tanggal_tertua": min(terbaca).isoformat() if terbaca else None,
+                "berhenti": berhenti, "macet": berhenti in {"habis", "macet"}}
+
+    def alasan(gulir: int, macet: int) -> str | None:
+        if target and berteks() >= target:
+            return "target"
+        if lewat_batas_tahun(tanggal, sampai_tahun):
+            return "batas_tahun"
+        if len(kumpulan) >= maks_kartu or gulir >= max_scroll:
+            return "batas_pengaman"
+        if macet >= 6:              # ~10 detik tanpa kartu baru -> daftar habis
+            return alasan_berhenti_habis(len(kumpulan), jumlah_google)
+        return None
 
     serap()
     kotak = page.evaluate(JS_SCROLLER)
     if not kotak:
-        return list(kumpulan.values()), {"gulir": 0, "macet": True, "sebab": "panel_tidak_ada"}
+        return list(kumpulan.values()), {**stat(0, "panel_tidak_ada"), "sebab": "panel_tidak_ada"}
     page.mouse.move(kotak["x"], kotak["y"])
 
     macet = 0
     gulir = 0
-    while len(kumpulan) < target and gulir < max_scroll:
+    berhenti = alasan(gulir, macet)
+    while berhenti is None:
         gulir += 1
-        sebelum = len(kumpulan)
         page.mouse.wheel(0, 1900)
-        page.wait_for_timeout(int(random.uniform(1100, 1800)))
-        serap()
-        if verbose and gulir % 5 == 0:
-            print(f"      gulir {gulir}: {len(kumpulan)} ulasan", flush=True)
-        if len(kumpulan) == sebelum:
-            macet += 1
-            if macet >= 6:          # ~10 detik tanpa kartu baru -> anggap habis
-                break
-        else:
+        page.wait_for_timeout(int(random.uniform(*jeda) * 1000))
+        baru = serap()
+        sejak_simpan += baru
+        if baru:
             macet = 0
-    return list(kumpulan.values()), {"gulir": gulir, "macet": macet >= 6}
+        else:
+            macet += 1
+            if macet == 3:          # pancing pemuatan ulang: naik sedikit lalu turun
+                page.mouse.wheel(0, -700)
+                page.wait_for_timeout(int(random.uniform(*jeda) * 1000))
+        if verbose and gulir % 25 == 0:
+            st = stat(gulir, None)
+            print(f"      gulir {gulir}: {st['kartu']} kartu, {st['berteks']} berteks, "
+                  f"tertua {st['tanggal_tertua']}", flush=True)
+        if simpan_antara and sejak_simpan >= tiap:
+            simpan_antara(list(kumpulan.values()), stat(gulir, None))
+            sejak_simpan = 0
+        berhenti = alasan(gulir, macet)
+    if verbose:
+        print(f"      berhenti: {berhenti} ({len(kumpulan)} kartu, {gulir} gulir)", flush=True)
+    return list(kumpulan.values()), stat(gulir, berhenti)
 
 
 # -------------------------------------------------------------- per restoran ---
-def ambil_restoran(page, row: dict, target: int, max_scroll: int) -> dict:
+def ambil_restoran(page, row: dict, aturan: dict, simpan_antara=None) -> dict:
+    """Satu restoran. ``aturan``: sampai_tahun, maks_kartu, max_scroll, target (opsional)."""
     kode = row["kode"]
     kueri = (row.get("url") or "").strip() or row["query"]
     url = kueri if kueri.startswith("http") else (
@@ -541,20 +637,41 @@ def ambil_restoran(page, row: dict, target: int, max_scroll: int) -> dict:
     if not tab_ulasan(page):
         return {"kode": kode, "status": "tab_ulasan_gagal", "jumlah": 0, "data": [], "info": info}
 
-    sortir_terbaru(page)
+    terurut = sortir_terbaru(page)
     siap = siapkan_daftar(page)
+    siap["sortir_terbaru"] = terurut
     if siap["perlu_login"]:
-        data, stat = kumpulkan(page, target=min(target, 10), max_scroll=3, verbose=False)
+        data, stat = kumpulkan(page, sampai_tahun=aturan["sampai_tahun"], maks_kartu=10,
+                               max_scroll=3, verbose=False)
         return {"kode": kode, "status": "perlu_login", "jumlah": len(data), "data": data,
                 "info": info, "stat": stat, "siap": siap}
 
-    data, stat = kumpulkan(page, target=target, max_scroll=max_scroll)
-    status = "ok" if len(data) >= target else ("kurang" if data else "kosong")
-    return {"kode": kode, "status": status, "jumlah": len(data), "data": data,
-            "info": info, "stat": stat, "siap": siap}
+    antara = None
+    if simpan_antara:
+        def antara(data, stat):
+            simpan_antara({"kode": kode, "status": "berjalan", "jumlah": len(data), "data": data,
+                           "info": info, "stat": stat, "siap": siap})
+    data, stat = kumpulkan(page, sampai_tahun=aturan["sampai_tahun"],
+                           maks_kartu=aturan["maks_kartu"], max_scroll=aturan["max_scroll"],
+                           target=aturan.get("target"),
+                           jumlah_google=jumlah_dari_teks(info.get("jumlah_ulasan_teks")),
+                           simpan_antara=antara)
+    return {"kode": kode, "status": status_dari(stat.get("berhenti"), data, terurut),
+            "jumlah": len(data), "data": data, "info": info, "stat": stat, "siap": siap}
 
 
-def tulis_hasil(kode: str, nama: str, hasil: dict, target: int) -> Path:
+def status_dari(berhenti: str | None, data: list, terurut: bool = True) -> str:
+    """ok bila seluruh ulasan dalam rentang terambil; selain itu nama alasannya."""
+    if not data:
+        return "kosong"
+    if not terurut:
+        return "tidak_terurut"      # aturan batas tahun tidak sah tanpa urutan "Terbaru"
+    if berhenti in {"batas_tahun", "habis", "target"}:
+        return "ok"
+    return berhenti or "kurang"
+
+
+def tulis_hasil(kode: str, nama: str, hasil: dict, aturan: dict) -> Path:
     slug = slugify((hasil.get("info") or {}).get("nama") or nama)
     base = RAW_DIR / f"{kode}_hasil"           # kanonik, stabil lintas run
     berkas_lama = sorted(RAW_DIR.glob(f"{kode}_*.jsonl"))
@@ -587,6 +704,7 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, target: int) -> Path:
             "respons_pemilik": r.get("respons_pemilik"),
             "suka_teks": r.get("suka_teks"),
             "local_guide": r.get("local_guide"),
+            "terjemahan": r.get("terjemahan", 0),
             "sumber_url": (hasil.get("info") or {}).get("url"),
             "diambil_pada": ambil_pada,
         })
@@ -608,10 +726,6 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, target: int) -> Path:
         b["peringkat_ke"] = i
     baris = gabung
     hasil["jumlah"] = len(gabung)
-    if len(gabung) >= target:
-        hasil["status"] = "ok"
-    elif len(gabung) and hasil["status"] in {"kosong", "kuran", "kurang"}:
-        hasil["status"] = "kurang"
 
     with base.with_suffix(".jsonl").open("w", encoding="utf-8") as fh:
         for b in baris:
@@ -620,9 +734,13 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, target: int) -> Path:
     meta = {
         "kode": kode,
         "nama_config": nama,
-        "target": target,
+        "aturan": {k: aturan.get(k) for k in ("sampai_tahun", "maks_kartu", "max_scroll", "target")},
         "terkumpul": len(baris),
         "status": hasil["status"],
+        "berhenti": (hasil.get("stat") or {}).get("berhenti"),
+        "kartu": (hasil.get("stat") or {}).get("kartu"),
+        "berteks": (hasil.get("stat") or {}).get("berteks"),
+        "tanggal_tertua": (hasil.get("stat") or {}).get("tanggal_tertua"),
         "info_tempat": hasil.get("info") or {},
         "statistik_gulir": hasil.get("stat") or {},
         "siap": hasil.get("siap") or {},
@@ -634,14 +752,28 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, target: int) -> Path:
 
 
 # --------------------------------------------------------------------- main ---
+def aturan_config() -> tuple[int, int]:
+    """(tahun awal rentang, batas pengaman kartu) dari config/default.yaml."""
+    from rra.config import Config
+    cfg = Config.load(root=ROOT)
+    rentang = cfg.get("sampling.rentang_tahun", [2021, 2026])
+    return int(rentang[0]), int(cfg.get("sampling.pengaman_kartu", 3000))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Scraper ulasan Google Maps (Playwright)")
     ap.add_argument("--config", default=str(CONFIG))
-    ap.add_argument("--target", type=int, default=400, help="ulasan per restoran")
-    ap.add_argument("--max-scroll", type=int, default=120)
+    rentang, pengaman = aturan_config()
+    ap.add_argument("--sampai-tahun", type=int, default=rentang,
+                    help=f"berhenti setelah ulasan sebelum tahun ini muncul (bawaan {rentang})")
+    ap.add_argument("--maks-kartu", type=int, default=pengaman,
+                    help=f"batas pengaman kartu ulasan per restoran (bawaan {pengaman})")
+    ap.add_argument("--target", type=int, default=None,
+                    help="berhenti setelah N ulasan berteks (bawaan: tidak ada, pakai aturan tahun)")
+    ap.add_argument("--max-scroll", type=int, default=1500, help="batas pengaman jumlah gulir")
     ap.add_argument("--limit", type=int, default=None, help="batasi jumlah restoran")
     ap.add_argument("--only", default=None, help="kode restoran, mis. r01,r04")
-    ap.add_argument("--pilot", action="store_true", help="2 restoran x 60 ulasan")
+    ap.add_argument("--pilot", action="store_true", help="2 restoran x 60 ulasan berteks")
     ap.add_argument("--login", action="store_true",
                     help="buka jendela untuk login manual, lalu keluar")
     ap.add_argument("--login-wait", type=int, default=300,
@@ -656,7 +788,8 @@ def main() -> int:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
 
-    target = 60 if args.pilot else args.target
+    aturan = {"sampai_tahun": args.sampai_tahun, "maks_kartu": args.maks_kartu,
+              "max_scroll": args.max_scroll, "target": 60 if args.pilot else args.target}
     only = {s.strip() for s in args.only.split(",")} if args.only else None
     limit = 2 if args.pilot else args.limit
     rows = baca_config(Path(args.config), only, limit)
@@ -664,7 +797,7 @@ def main() -> int:
         print("Tidak ada restoran pada config.", file=sys.stderr)
         return 1
 
-    ringkasan = {"mulai": now_iso(), "mode": None, "target_per_restoran": target,
+    ringkasan = {"mulai": now_iso(), "mode": None, "aturan": aturan,
                  "restoran": [], "status": "berjalan"}
     kode_keluar = 0
 
@@ -721,8 +854,11 @@ def main() -> int:
             hasil = None
             for percobaan in range(1, 4):
                 try:
-                    hasil = ambil_restoran(page, row, target=target,
-                                           max_scroll=args.max_scroll)
+                    hasil = ambil_restoran(
+                        page, row, aturan,
+                        simpan_antara=lambda h, r=row: tulis_hasil(
+                            r["kode"], r["nama"], {**h, "kota": r.get("kota"),
+                                                   "kategori": r.get("kategori")}, aturan))
                     break
                 except Exception as exc:  # noqa: BLE001
                     jenis = type(exc).__name__
@@ -750,12 +886,13 @@ def main() -> int:
                         break
             hasil["kota"] = row.get("kota")
             hasil["kategori"] = row.get("kategori")
-            path = tulis_hasil(row["kode"], row["nama"], hasil, target)
-            print(f"      status={hasil['status']} jumlah={hasil['jumlah']} -> {path.name}",
-                  flush=True)
+            path = tulis_hasil(row["kode"], row["nama"], hasil, aturan)
+            berhenti = (hasil.get("stat") or {}).get("berhenti")
+            print(f"      status={hasil['status']} berhenti={berhenti} "
+                  f"jumlah={hasil['jumlah']} -> {path.name}", flush=True)
             ringkasan["restoran"].append({
                 "kode": row["kode"], "nama": row["nama"], "status": hasil["status"],
-                "terkumpul": hasil["jumlah"], "target": target, "berkas": path.name,
+                "berhenti": berhenti, "terkumpul": hasil["jumlah"], "berkas": path.name,
             })
             if hasil["status"] == "perlu_login":
                 kode_keluar = 3
