@@ -182,7 +182,7 @@ def cmd_sample_data(args: argparse.Namespace, cfg: Config) -> int:
 
 def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
     from rra.decision.severity import severity_map  # noqa: PLC0415
-    from rra.pipeline import Pipeline  # noqa: PLC0415
+    from rra.pipeline import PERINGATAN_PILOT, Pipeline, sumber_label  # noqa: PLC0415
     from rra.report.report import ReportWriter, coverage_frame  # noqa: PLC0415
     from rra.storage.repository import ResultRepository  # noqa: PLC0415
 
@@ -191,6 +191,8 @@ def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
     decision = output.decision
     assert decision is not None
 
+    if sumber_label(cfg) == "pilot":
+        print(f"PERINGATAN: {PERINGATAN_PILOT}")
     print(f"Komponen model aktif   : {output.model_name}")
     print(f"Ulasan dianalisis      : {output.n_reviews}")
     print()
@@ -266,7 +268,7 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
 
     from rra.evaluate import cross_validate, evaluate_phrase_quality  # noqa: PLC0415
     from rra.models.registry import build_model  # noqa: PLC0415
-    from rra.pipeline import Pipeline  # noqa: PLC0415
+    from rra.pipeline import PERINGATAN_PILOT, Pipeline, sumber_label  # noqa: PLC0415
 
     folds = args.folds if args.folds is not None else int(cfg.get("evaluation.folds", 10))
     pipeline = Pipeline(cfg)
@@ -275,7 +277,10 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
     examples = pipeline.load_labels()
     lookup = {item.review_id: item.text_clean for item in cleaned}
     texts, aspects, sentiments = pipeline.training_arrays(examples, lookup)
-    print(f"Sampel berlabel: {len(texts)} · lipatan: {folds}")
+    sumber = sumber_label(cfg)
+    print(f"Sampel berlabel: {len(texts)} · lipatan: {folds} · sumber label: {sumber}")
+    if sumber == "pilot":
+        print(f"PERINGATAN: {PERINGATAN_PILOT}")
     print()
 
     names = [str(cfg.get("model.name", "svm"))]
@@ -296,6 +301,8 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
 
         report = cross_validate(build, texts, aspects, sentiments, folds=folds,
                                 seed=int(cfg.get("project.seed", 42)))
+        report["sumber_label"] = sumber
+        report["n_label"] = len(texts)
         results[name] = report
         summary = report["summary"]
         print(f"[{name}] F1-makro aspek     : {summary['aspect_macro_f1_mean']:.4f} "
@@ -328,7 +335,8 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
         berkas = simpan_iterasi(results[names[0]], args.iterasi, args.catatan,
                                 cfg.path("paths.reports") / "iterasi",
                                 data_contoh=bool(meta.get("data_contoh", False)),
-                                commit=_commit_singkat())
+                                commit=_commit_singkat(), sumber_label=sumber,
+                                n_label=len(texts))
         print(f"Iterasi {args.iterasi} dicatat: {berkas}")
     return 0
 

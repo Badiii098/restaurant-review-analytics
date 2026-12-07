@@ -1,0 +1,12 @@
+# Varian iterasi prototipe 1: model dilatih dengan label pilot.
+#
+#   python -m rra.cli evaluate --override config/pilot.yaml --iterasi 1 --catatan "label pilot"
+#   python -m rra.cli run --override config/pilot.yaml
+#
+# Angka yang dihasilkan BUKAN hasil Bab IV: label pilot berjumlah ~120 ulasan
+# dari satu anotator, bukan 500 ulasan dua anotator. Setiap keluaran (catatan
+# iterasi, evaluasi, hasil di basis data, API, halaman) menandainya "pilot".
+labels:
+  file: data/reference/labels_pilot.csv
+  sumber: pilot
+  ulasan_pilot: 120

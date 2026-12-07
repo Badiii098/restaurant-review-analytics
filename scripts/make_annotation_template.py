@@ -8,6 +8,13 @@ yang dipakai menghitung kesepakatan antar-pemberi label (Cohen's κ).
 Contoh::
 
     python scripts/make_annotation_template.py --overlap 150
+
+Mode pilot (iterasi prototipe 1) menyiapkan satu berkas untuk satu anotator,
+acak berstrata per restoran, benih 42::
+
+    python scripts/make_annotation_template.py --pilot 120
+    # isi data/reference/pilot/anotasi_pilot.csv, lalu:
+    python scripts/merge_labels.py --pilot
 """
 
 from __future__ import annotations
@@ -27,12 +34,42 @@ from rra.config import Config  # noqa: E402
 COLUMNS = ["review_id", "text", "aspect", "sentiment"]
 
 
+def tulis_pilot(frame: pd.DataFrame, n: int, seed: int, folder: Path) -> int:
+    """Satu berkas kerja pilot: ``n`` ulasan acak berstrata per restoran."""
+    from rra.io_layer.scope import ambil_berstrata  # noqa: PLC0415
+
+    if "restaurant" in frame:
+        pilih = ambil_berstrata(frame, n, "restaurant", seed=seed)
+    else:
+        pilih = frame.sample(n=min(n, len(frame)), random_state=seed).reset_index(drop=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "anotasi_pilot.csv"
+    if path.exists():
+        print(f"Berkas pilot sudah ada dan tidak ditimpa: {path}", file=sys.stderr)
+        return 1
+    pd.DataFrame({
+        "review_id": pilih["review_id"].astype(str).values,
+        "restaurant": pilih["restaurant"].astype(str).values if "restaurant" in pilih else "",
+        "text": pilih["text"].astype(str).values, "aspect": "", "sentiment": "",
+    }).to_csv(path, index=False)
+    print(f"Ulasan pilot  : {len(pilih)} → {path}")
+    if "restaurant" in pilih:
+        for nama, jumlah in pilih["restaurant"].value_counts().sort_index().items():
+            print(f"  {nama}: {jumlah}")
+    print("\nIsi aspect (makanan|pelayanan|harga|suasana|fasilitas) dan sentiment "
+          "(positif|negatif|netral);\nsatu baris per aspek, salin baris bila ulasan "
+          "membahas lebih dari satu aspek.\nSetelah selesai: python scripts/merge_labels.py --pilot")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--overlap", type=int, default=500,
                         help="Jumlah ulasan yang dilabeli oleh KEDUA pemberi label.")
     parser.add_argument("--each", type=int, default=500,
                         help="Jumlah ulasan per pemberi label (termasuk overlap).")
+    parser.add_argument("--pilot", type=int, default=None, metavar="N",
+                        help="Mode pilot: N ulasan untuk satu anotator (iterasi 1).")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--root", default=str(ROOT))
     args = parser.parse_args()
@@ -60,6 +97,9 @@ def main() -> int:
         sampled = ambil_berstrata(frame, needed, "restaurant", seed=args.seed)
     else:
         sampled = frame.sample(n=needed, random_state=args.seed).reset_index(drop=True)
+
+    if args.pilot is not None:
+        return tulis_pilot(frame, args.pilot, args.seed, cfg.path("paths.reference") / "pilot")
 
     overlap_count = min(args.overlap, needed)
     overlap = sampled.iloc[:overlap_count]

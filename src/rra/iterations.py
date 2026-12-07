@@ -14,7 +14,13 @@ from pathlib import Path
 
 
 def simpan_iterasi(laporan: dict, nomor: int, catatan: str, folder: Path, *,
-                   data_contoh: bool, commit: str | None) -> Path:
+                   data_contoh: bool, commit: str | None, sumber_label: str = "final",
+                   n_label: int | None = None) -> Path:
+    """Simpan catatan iterasi.
+
+    ``sumber_label`` = ``"pilot"`` menandai Macro-F1 yang dihitung dari label
+    pilot (satu anotator, ~120 ulasan); angka itu bukan hasil Bab IV.
+    """
     if nomor < 1:
         raise ValueError("Nomor iterasi dimulai dari 1.")
     folder = Path(folder)
@@ -29,6 +35,8 @@ def simpan_iterasi(laporan: dict, nomor: int, catatan: str, folder: Path, *,
         "waktu": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "commit": commit,
         "data_contoh": bool(data_contoh),
+        "sumber_label": sumber_label,
+        "n_label": n_label,
         "catatan": catatan,
         "ringkasan": laporan.get("summary", {}),
         "per_lipatan": {

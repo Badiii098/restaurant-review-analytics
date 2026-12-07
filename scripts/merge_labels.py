@@ -12,6 +12,7 @@ Aturan penggabungan:
 Contoh::
 
     python scripts/merge_labels.py
+    python scripts/merge_labels.py --pilot   # label pilot satu anotator → labels_pilot.csv
 """
 
 from __future__ import annotations
@@ -53,14 +54,43 @@ def read_annotations(path: Path, annotator: str) -> pd.DataFrame:
     return frame
 
 
+def gabung_pilot(root: Path, reference: Path) -> int:
+    """Label pilot: satu anotator, tanpa kappa; tujuan dibaca dari config/pilot.yaml."""
+    sumber = reference / "pilot" / "anotasi_pilot.csv"
+    if not sumber.exists():
+        print(f"Berkas pilot belum ada: {sumber}\n"
+              "Jalankan scripts/make_annotation_template.py --pilot 120 lebih dahulu.", file=sys.stderr)
+        return 1
+    frame = read_annotations(sumber, "pilot")
+    if frame.empty:
+        print(f"Belum ada baris berlabel pada {sumber}.", file=sys.stderr)
+        return 1
+    labels = (frame.drop_duplicates(subset=["review_id", "aspect"], keep="first")
+              [["review_id", "text", "aspect", "sentiment"]].reset_index(drop=True))
+    target = Config.load(root=root, override="config/pilot.yaml").path("labels.file")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    labels.to_csv(target, index=False)
+    print(f"Label pilot    : {target}")
+    print(f"Baris label    : {len(labels)} (dari {labels['review_id'].nunique()} ulasan, satu anotator)")
+    print("Kappa tidak dihitung pada label pilot. Angka model dari label ini bukan hasil Bab IV.")
+    print("\nLangkah berikutnya:\n"
+          "  python -m rra.cli evaluate --override config/pilot.yaml --iterasi 1 --catatan \"label pilot\"\n"
+          "  python -m rra.cli run --override config/pilot.yaml")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=str(ROOT))
+    parser.add_argument("--pilot", action="store_true",
+                        help="Ubah data/reference/pilot/anotasi_pilot.csv menjadi label pilot.")
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
     cfg = Config.load(root=root)
     reference = cfg.path("paths.reference")
+    if args.pilot:
+        return gabung_pilot(root, reference)
 
     sources = [p for p in (reference / "anotator_1.csv", reference / "anotator_2.csv")
                if p.exists()]

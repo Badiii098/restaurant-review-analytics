@@ -22,6 +22,16 @@ paths:
   db_path: data/processed/rra.sqlite
 
 # ---------------------------------------------------------------
+# DATA BERLABEL — sumber label pelatihan
+#   final : 500 ulasan, dua anotator, kappa Cohen (Bab IV)
+#   pilot : ~120 ulasan, satu anotator, hanya untuk iterasi prototipe 1
+#           (pakai: --override config/pilot.yaml)
+# ---------------------------------------------------------------
+labels:
+  file: data/reference/labels.csv
+  sumber: final
+
+# ---------------------------------------------------------------
 # LAPISAN 2 — Praproses teks
 # ---------------------------------------------------------------
 preprocess:
