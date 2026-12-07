@@ -35,6 +35,7 @@ from rra.config import Config  # noqa: E402
 from rra.io_layer.akuisisi import (  # noqa: E402
     TANDA,
     baca_jsonl,
+    baca_meta,
     batasi,
     ke_kontrak,
     rekap,
@@ -78,17 +79,23 @@ def main() -> int:
 
     _tulis_csv(root / "data" / "processed" / "scraping" / "ulasan_bertanda.csv", bertanda,
                ["review_id", "kode", "rating", "date", "text", *TANDA, "sah"])
-    ringkas = rekap(kandidat, bertanda, dipakai, batas, sampel)
+    ringkas = rekap(kandidat, bertanda, dipakai, batas, sampel, baca_meta(maps))
     _tulis_csv(root / "reports" / "rekap_restoran.csv", ringkas, list(ringkas[0]) if ringkas else ["kode"])
 
     print(f"Ulasan mentah {len(mentah)} · sah {sum(r['sah'] for r in bertanda)} · rentang "
           f"{rentang[0]}–{rentang[1]} · batas {batas}")
     print(f"{'kode':5} {'restoran':34} {'mentah':>6} {'tnp teks':>8} {'duplikat':>8} "
-          f"{'luar':>5} {'tersedia':>8} {'target':>6}  sampel")
+          f"{'luar':>5} {'tersedia':>9} {'target':>6} {'berhenti':14} sampel")
     for r in ringkas:
+        tersedia = ("≥" if r["tersedia_batas_bawah"] else "") + str(r["tersedia"])
         print(f"{r['kode']:5} {r['nama'][:34]:34} {r['mentah']:6} {r['tanpa_teks']:8} "
-              f"{r['duplikat']:8} {r['luar_rentang']:5} {r['tersedia']:8} {r['target']:6}  "
-              f"{'ya' if r['sampel'] else ''}")
+              f"{r['duplikat']:8} {r['luar_rentang']:5} {tersedia:>9} {r['target']:6} "
+              f"{r['berhenti'] or '-':14} {'ya' if r['sampel'] else ''}")
+    if any(r["tersedia_batas_bawah"] for r in ringkas):
+        print("≥ = berhenti karena batas pengaman; ulasan dalam rentang mungkin lebih banyak.")
+    belum = [r["kode"] for r in ringkas if not r["mentah"]]
+    if belum:
+        print(f"Belum di-scrape: {', '.join(belum)}")
 
     if not sampel:
         print("\nSampel belum ditetapkan, jadi reviews.csv belum ditulis. Jalankan:\n"

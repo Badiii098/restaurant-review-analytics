@@ -13,7 +13,11 @@ Aturan mengikuti BAB III:
 * ``Tersediaᵢ`` = jumlah ulasan sah dalam rentang tahun;
   ``Targetᵢ = min(Tersediaᵢ, 625)`` (persamaan 3.1) dan yang dipakai adalah
   ulasan sah **terbaru** (selaras dengan pengambilan berurut "Terbaru");
-* nama penulis hanya dipakai di dalam kunci duplikat dan tidak pernah ditulis keluar.
+* nama penulis hanya dipakai di dalam kunci duplikat dan tidak pernah ditulis keluar;
+* pengambilan per restoran berhenti ketika ulasan sudah melewati awal rentang
+  tahun (:func:`lewat_batas_tahun`) atau ulasan habis, dengan batas pengaman
+  jumlah kartu; bila batas pengaman yang menghentikan, ``Tersedia`` adalah
+  batas bawah dan ditulis ``≥N`` pada Tabel 3.1.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +38,20 @@ _PENANDA_TERJEMAHAN = re.compile(r"\((diterjemahkan oleh google|translated by go
 _HANYA_SIMBOL = re.compile(r"[\W\d_]+")
 _BUKAN_KATA = re.compile(r"[^a-z0-9\s]")
 _SPASI = re.compile(r"\s+")
+
+
+def lewat_batas_tahun(tanggal: Sequence[date | None], tahun_awal: int, beruntun: int = 20) -> bool:
+    """Benar bila ``beruntun`` tanggal terbaca terakhir semuanya sebelum 1 Januari ``tahun_awal``.
+
+    Dipakai sebagai aturan berhenti pengambilan yang diurutkan "Terbaru".
+    Satu ulasan "Diperbarui" yang tidak urut tidak cukup untuk berhenti;
+    tanggal yang tak terbaca (``None``) diabaikan.
+    """
+    terbaca = [t for t in tanggal if t is not None]
+    if beruntun < 1 or len(terbaca) < beruntun:
+        return False
+    awal = date(int(tahun_awal), 1, 1)
+    return all(t < awal for t in terbaca[-beruntun:])
 
 
 def normalisasi(teks: str) -> str:
@@ -62,6 +81,7 @@ def baca_jsonl(maps_dir: Path) -> list[dict[str, Any]]:
                     "text": (r.get("teks") or "").strip(),
                     "date": r.get("tanggal") or None,
                     "_penulis": r.get("penulis") or "",
+                    "_terjemahan": bool(r.get("terjemahan")),
                 })
     return baris
 
@@ -90,9 +110,24 @@ def tandai(baris: Sequence[Mapping[str, Any]], rentang: tuple[int, int]) -> list
             kunci_terlihat.add(kunci)
         tahun = (r.get("date") or "")[:4]
         r["luar_rentang"] = not (tahun.isdigit() and awal <= int(tahun) <= akhir)
-        r["terjemahan_google"] = bool(_PENANDA_TERJEMAHAN.search(teks))
+        r["terjemahan_google"] = bool(r.get("_terjemahan")) or bool(_PENANDA_TERJEMAHAN.search(teks))
         r["sah"] = not any(r[t] for t in TANDA)
         hasil.append(r)
+    return hasil
+
+
+def baca_meta(maps_dir: Path) -> dict[str, dict[str, Any]]:
+    """Isi ``<kode>_hasil.meta.json`` per kode (alasan berhenti, jumlah kartu, aturan)."""
+    folder = Path(maps_dir)
+    if not folder.is_dir():
+        return {}
+    hasil: dict[str, dict[str, Any]] = {}
+    for berkas in sorted(folder.glob("*_hasil.meta.json")):
+        try:
+            isi = json.loads(berkas.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        hasil[str(isi.get("kode") or berkas.name.removesuffix("_hasil.meta.json"))] = isi
     return hasil
 
 
@@ -131,9 +166,16 @@ def ke_kontrak(baris: Iterable[Mapping[str, Any]],
 
 def rekap(kandidat: Sequence[Mapping[str, str]], bertanda: Sequence[Mapping[str, Any]],
           dipakai: Sequence[Mapping[str, Any]], batas: int,
-          sampel: Iterable[str] = ()) -> list[dict[str, Any]]:
-    """Satu baris per kandidat: jumlah per tanda, tersedia, target, dan yang dipakai."""
+          sampel: Iterable[str] = (),
+          meta: Mapping[str, Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Satu baris per kandidat: jumlah per tanda, tersedia, target, dan yang dipakai.
+
+    ``meta`` (dari :func:`baca_meta`) mengisi ``berhenti``; ``tersedia_batas_bawah``
+    benar bila pengambilan dihentikan batas pengaman sehingga ulasan dalam
+    rentang mungkin lebih banyak daripada yang terambil.
+    """
     sampel = set(sampel)
+    meta = meta or {}
     per_kode: dict[str, list[Mapping[str, Any]]] = {}
     for r in bertanda:
         per_kode.setdefault(r["kode"], []).append(r)
@@ -149,19 +191,34 @@ def rekap(kandidat: Sequence[Mapping[str, str]], bertanda: Sequence[Mapping[str,
             **{t: sum(1 for r in data if r[t]) for t in TANDA},
             "tersedia": tersedia, "target": min(tersedia, int(batas)),
             "dipakai": int(n_dipakai.get(kode, 0)), "sampel": kode in sampel,
+            "berhenti": str(meta.get(kode, {}).get("berhenti") or ""),
+            "tersedia_batas_bawah": meta.get(kode, {}).get("berhenti") == "batas_pengaman",
         })
     return hasil
 
 
 def tabel_markdown(baris: Sequence[Mapping[str, Any]], rentang: tuple[int, int], batas: int) -> str:
-    """Tabel 3.1: restoran sampel beserta ulasan dalam rentang dan target."""
+    """Tabel 3.1: restoran sampel beserta ulasan dalam rentang dan target.
+
+    Tersedia yang merupakan batas bawah (pengambilan dihentikan batas pengaman)
+    ditulis ``≥N``, dan totalnya pun ditulis ``≥``.
+    """
     awal, akhir = rentang
+
+    def _bawah(r: Mapping[str, Any]) -> bool:
+        return bool(r.get("tersedia_batas_bawah"))
+
     kepala = (f"| Kode | Restoran | Kota | Kategori | Ulasan {awal}–{akhir} | Target |\n"
               "|---|---|---|---|---|---|\n")
     isi = "".join(f"| {r['kode']} | {r['nama']} | {r['kota']} | {r['kategori']} | "
-                  f"{r['tersedia']} | {r['target']} |\n" for r in baris)
-    total = (f"| **Total** | {len(baris)} restoran | | | {sum(r['tersedia'] for r in baris)} | "
-             f"{sum(r['target'] for r in baris)} |\n")
-    return (f"**Tabel 3.1** Sampel purposive restoran dan target ulasan\n\n{kepala}{isi}{total}\n"
-            f"*Target = min(tersedia, {batas}); ulasan sah = berteks, bukan simbol saja, unik, "
-            f"tahun {awal}–{akhir}, bukan terjemahan otomatis.*\n")
+                  f"{'≥' if _bawah(r) else ''}{r['tersedia']} | {r['target']} |\n" for r in baris)
+    ada_bawah = any(_bawah(r) for r in baris)
+    total = (f"| **Total** | {len(baris)} restoran | | | {'≥' if ada_bawah else ''}"
+             f"{sum(r['tersedia'] for r in baris)} | {sum(r['target'] for r in baris)} |\n")
+    catatan = (f"*Target = min(tersedia, {batas}); ulasan sah = berteks, bukan simbol saja, unik, "
+               f"tahun {awal}–{akhir}, bukan terjemahan otomatis. Pengambilan berurut \"Terbaru\" "
+               f"dan berhenti saat ulasan sebelum {awal} muncul atau ulasan habis.*\n")
+    if ada_bawah:
+        catatan += ("*≥ = pengambilan dihentikan batas pengaman jumlah ulasan, sehingga angka "
+                    "adalah batas bawah ulasan yang tersedia.*\n")
+    return f"**Tabel 3.1** Sampel purposive restoran dan target ulasan\n\n{kepala}{isi}{total}\n{catatan}"

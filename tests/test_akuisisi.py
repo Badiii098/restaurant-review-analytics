@@ -7,11 +7,22 @@ import json
 import shutil
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
 
-from rra.io_layer.akuisisi import baca_jsonl, batasi, hitung_tersedia, ke_kontrak, rekap, tandai
+from rra.io_layer.akuisisi import (
+    baca_jsonl,
+    baca_meta,
+    batasi,
+    hitung_tersedia,
+    ke_kontrak,
+    lewat_batas_tahun,
+    rekap,
+    tabel_markdown,
+    tandai,
+)
 from rra.io_layer.loader import ReviewLoader
 
 pytestmark = pytest.mark.kasus("U-09")
@@ -144,3 +155,45 @@ def test_skrip_dengan_sampel_menulis_kontrak_dan_tabel(tmp_path: Path) -> None:
     assert meta["data_contoh"] is False
     audit = (root / "data" / "processed" / "scraping" / "ulasan_bertanda.csv").read_text(encoding="utf-8")
     assert audit.count("\n") == 10 and "Budi" not in audit
+
+
+def test_aturan_berhenti_butuh_ulasan_lama_beruntun() -> None:
+    lama, baru = date(2020, 12, 1), date(2021, 1, 1)
+    assert not lewat_batas_tahun([lama] * 19, 2021)
+    assert not lewat_batas_tahun([lama] * 19 + [baru], 2021)      # "Diperbarui" tak urut
+    assert lewat_batas_tahun([baru] * 5 + [lama] * 20, 2021)
+    assert lewat_batas_tahun([lama] * 10 + [None] * 7 + [lama] * 10, 2021)   # None diabaikan
+    assert not lewat_batas_tahun([baru] * 40, 2021)
+    assert lewat_batas_tahun([lama], 2021, beruntun=1)
+
+
+def test_kolom_terjemahan_dari_scraper_ditandai(tmp_path: Path) -> None:
+    _tulis(tmp_path, "r01", [
+        {"review_id": "t", "penulis": "X", "rating": 5, "teks": "Makanan enak", "tanggal": "2024-01-01",
+         "terjemahan": 1},
+        {"review_id": "u", "penulis": "Y", "rating": 5, "teks": "Makanan enak", "tanggal": "2024-01-01",
+         "terjemahan": 0},
+    ])
+    bertanda = {r["review_id"]: r for r in tandai(baca_jsonl(tmp_path), RENTANG)}
+    assert bertanda["t"]["terjemahan_google"] and not bertanda["t"]["sah"]
+    assert bertanda["u"]["sah"]
+
+
+def test_batas_pengaman_ditulis_sebagai_batas_bawah(tmp_path: Path) -> None:
+    _tulis(tmp_path, "r01", [{"review_id": f"p{i}", "teks": f"enak {i}", "tanggal": "2025-01-01"}
+                             for i in range(4)])
+    _tulis(tmp_path, "r02", [{"review_id": f"q{i}", "teks": f"enak {i}", "tanggal": "2025-01-01"}
+                             for i in range(2)])
+    (tmp_path / "r01_hasil.meta.json").write_text(json.dumps({"kode": "r01", "berhenti": "batas_pengaman"}))
+    (tmp_path / "r02_hasil.meta.json").write_text(json.dumps({"kode": "r02", "berhenti": "batas_tahun"}))
+    meta = baca_meta(tmp_path)
+    assert set(meta) == {"r01", "r02"}
+    bertanda = tandai(baca_jsonl(tmp_path), RENTANG)
+    ringkas = rekap([{"kode": "r01", "nama": "A"}, {"kode": "r02", "nama": "B"}],
+                    bertanda, batasi(bertanda, 625), 625, ["r01", "r02"], meta)
+    assert [(r["berhenti"], r["tersedia_batas_bawah"]) for r in ringkas] == \
+        [("batas_pengaman", True), ("batas_tahun", False)]
+    tabel = tabel_markdown(ringkas, RENTANG, 625)
+    assert "| r01 | A |  |  | ≥4 | 4 |" in tabel and "| r02 | B |  |  | 2 | 2 |" in tabel
+    assert "| ≥6 | 6 |" in tabel and "batas bawah" in tabel
+    assert "≥" not in tabel_markdown(ringkas[1:], RENTANG, 625)
