@@ -46,6 +46,7 @@ SLANG_MAP: dict[str, str] = {
     "gak": "tidak", "ga": "tidak", "g": "tidak", "tdk": "tidak",
     "engga": "tidak", "enggak": "tidak", "nggak": "tidak", "ngga": "tidak",
     "kagak": "tidak", "gk": "tidak", "td": "tidak", "gpp": "tidak apa-apa",
+    "maf": "maaf",  # hasil pemangkasan elongasi "maaaf"
     # kuliner
     "makanan": "makanan", "makannan": "makanan", "makanannya": "makanan",
     "masakannya": "makanan", "masakan": "makanan", "menu": "menu",

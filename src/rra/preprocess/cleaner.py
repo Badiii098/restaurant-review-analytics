@@ -26,9 +26,12 @@ _MENTION_RE = re.compile(r"[@#]\w+")
 _ELONGATION_RE = re.compile(r"(.)\1{2,}")
 _NON_WORD_RE = re.compile(r"[^a-z0-9_\s]")
 _MULTISPACE_RE = re.compile(r"\s+")
+_KATA_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 #: Batas klausa pada teks mentah: tanda baca pemisah dan kata penghubung.
+#: Singkatan penghubung ("tp") ikut memecah klausa karena pemecahan memakai teks mentah.
+_PEMECAH_KLAUSA = CLAUSE_CONNECTORS | {k for k, v in SLANG_MAP.items() if v in CLAUSE_CONNECTORS}
 _CLAUSE_SPLIT_RE = re.compile(
-    r"[.!?,;:()\[\]\"']+|\b(?:" + "|".join(sorted(CLAUSE_CONNECTORS)) + r")\b",
+    r"[.!?,;:()\[\]\"'\n]+|\b(?:" + "|".join(sorted(_PEMECAH_KLAUSA)) + r")\b",
     flags=re.IGNORECASE,
 )
 _EMOJI_RE = re.compile(
@@ -102,11 +105,14 @@ class TextCleaner:
         return _EMOJI_RE.sub(replace, text)
 
     def _step_elongation(self, text: str) -> str:
-        # "enakkkk" -> "enak" ; huruf yang diulang lebih dari dua kali dipangkas
-        return _ELONGATION_RE.sub(r"\1\1", text)
+        # "enakkkk" -> "enak", "ramaaah" -> "ramah": huruf yang diulang tiga kali
+        # atau lebih dipangkas menjadi satu (bahasa Indonesia tidak mengenal
+        # huruf kembar tiga; "maaaf" -> "maf" dipulihkan oleh SLANG_MAP).
+        return _ELONGATION_RE.sub(r"\1", text)
 
     def _step_slang(self, text: str) -> str:
-        return " ".join(SLANG_MAP.get(token, token) for token in text.split())
+        # cocokkan kata tanpa tanda baca yang menempel ("bgt," dan "mantap???")
+        return _KATA_RE.sub(lambda m: SLANG_MAP.get(m.group(), m.group()), text)
 
     def _step_punctuation(self, text: str) -> str:
         text = _NON_WORD_RE.sub(" ", text)
@@ -176,7 +182,8 @@ class TextCleaner:
             if "_" in token:
                 kept.append(token)
                 continue
-            if token in STOPWORDS:
+            # penghubung sudah dipakai sebagai batas negasi; tidak dibawa ke fitur
+            if token in STOPWORDS or token in CLAUSE_CONNECTORS:
                 continue
             if len(token) < self.min_token_length:
                 continue

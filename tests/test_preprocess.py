@@ -94,3 +94,46 @@ def test_empty_input_is_safe(cleaner: TextCleaner) -> None:
     assert cleaner.clean("") == ""
     assert cleaner.clauses("") == []
     assert cleaner.clean_clauses("") == []
+
+
+# --- Bentuk ulasan Google Maps asli (iterasi 1) -------------------------------
+
+
+@pytest.mark.parametrize(("mentah", "baku"), [
+    ("enakkkkk", "enak"), ("mantappp", "enak"),  # SLANG_MAP: mantap -> enak ("bangettt", "banget"),
+    ("ramaaah", "ramah"), ("lamaaa", "lama"),
+])
+def test_elongasi_kembali_ke_kata_baku(cleaner: TextCleaner, mentah: str, baku: str) -> None:
+    assert cleaner.clean(f"pelayan {mentah}").split()[-1] == baku
+
+
+def test_tanda_baca_berulang_dibuang(cleaner: TextCleaner) -> None:
+    assert cleaner.clean("Enak!!!!! Mantap???") == "enak enak"
+
+
+def test_baris_baru_memisahkan_klausa(cleaner: TextCleaner) -> None:
+    klausa = cleaner.clean_clauses("Makanannya enak\nTapi pelayanannya lama banget")
+    assert klausa == ["makanan enak", "pelayanan lama banget"]
+
+
+def test_singkatan_penghubung_memecah_klausa(cleaner: TextCleaner) -> None:
+    klausa = cleaner.clean_clauses("gk enak bgt tp murah")
+    assert klausa == ["tidak_enak banget", "murah"]
+
+
+@pytest.mark.parametrize("penghubung", sorted(CLAUSE_CONNECTORS))
+def test_setiap_penghubung_dibuang_dari_teks_bersih(cleaner: TextCleaner, penghubung: str) -> None:
+    assert penghubung not in cleaner.clean(f"makanan enak {penghubung} harga murah").split()
+
+
+def test_slang_bertanda_baca_tetap_dinormalisasi(cleaner: TextCleaner) -> None:
+    assert cleaner.clean("enak bgt, gk mahal") == "enak banget tidak_mahal"
+
+
+def test_ulasan_emoji_saja_tetap_bermakna(cleaner: TextCleaner) -> None:
+    assert cleaner.clean("😍😍") != ""
+
+
+def test_negasi_tidak_melintasi_koma(cleaner: TextCleaner) -> None:
+    assert cleaner.clean_clauses("Tempatnya tidak bersih, makanannya enak") == [
+        "tempatnya tidak_bersih", "makanan enak"]
