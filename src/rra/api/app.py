@@ -11,7 +11,7 @@ from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from rra.api.schemas import AnalisisBaru, Hasil
+from rra.api.schemas import AnalisisBaru, Hasil, PrioritasRestoran
 from rra.config import Config
 from rra.services import tahap
 
@@ -49,6 +49,17 @@ def create_app(cfg: Config, dist_dir: Path | None = None) -> FastAPI:
         isi = tahap.hasil(app.state.cfg, run_id)
         if isi is None:
             raise HTTPException(404, f"Hasil nomor {run_id} tidak ada")
+        return isi
+
+    @api.get("/prioritas/restoran", response_model=PrioritasRestoran, tags=["hasil"])
+    def prioritas_restoran() -> dict:
+        return tahap.prioritas_restoran(app.state.cfg)
+
+    @api.get("/prioritas/restoran/{id_restoran}", response_model=PrioritasRestoran, tags=["hasil"])
+    def prioritas_satu_restoran(id_restoran: str) -> dict:
+        isi = tahap.prioritas_restoran(app.state.cfg, id_restoran)
+        if isi is None:
+            raise HTTPException(404, f"Restoran {id_restoran} tidak ada pada hasil terakhir")
         return isi
 
     @api.post("/analisis", response_model=AnalisisBaru, tags=["hasil"])

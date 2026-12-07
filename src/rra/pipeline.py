@@ -40,6 +40,8 @@ class PipelineOutput:
     data_quality: dict[str, Any] = field(default_factory=dict)
     timings: dict[str, float] = field(default_factory=dict)
     model_info: dict[str, Any] = field(default_factory=dict)
+    #: Jumlah ulasan berlabel yang benar-benar dipakai melatih model.
+    n_labels: int = 0
 
 
 def sumber_label(cfg: Config) -> str:
@@ -186,6 +188,7 @@ class Pipeline:
             predictions=predictions,
             clean_reviews=cleaned,
             data_quality=describe_dataset(reviews, label="data_ulasan"),
+            n_labels=len(texts),
             timings=timings,
             model_info=component.describe(),
         )

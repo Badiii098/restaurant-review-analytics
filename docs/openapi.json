@@ -298,6 +298,69 @@
         }
       }
     },
+    "/api/v1/prioritas/restoran": {
+      "get": {
+        "tags": [
+          "hasil"
+        ],
+        "summary": "Prioritas Restoran",
+        "operationId": "prioritas_restoran_api_v1_prioritas_restoran_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrioritasRestoran"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prioritas/restoran/{id_restoran}": {
+      "get": {
+        "tags": [
+          "hasil"
+        ],
+        "summary": "Prioritas Satu Restoran",
+        "operationId": "prioritas_satu_restoran_api_v1_prioritas_restoran__id_restoran__get",
+        "parameters": [
+          {
+            "name": "id_restoran",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id Restoran"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrioritasRestoran"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/analisis": {
       "post": {
         "tags": [
@@ -508,6 +571,86 @@
         ],
         "title": "Hasil"
       },
+      "PrioritasRestoran": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "langkah": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Langkah"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run"
+          },
+          "sumber_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sumber Label"
+          },
+          "n_label": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Label"
+          },
+          "data_contoh": {
+            "type": "boolean",
+            "title": "Data Contoh",
+            "default": false
+          },
+          "peringatan": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Peringatan",
+            "default": []
+          },
+          "restoran": {
+            "items": {
+              "$ref": "#/components/schemas/RestoranPrioritas"
+            },
+            "type": "array",
+            "title": "Restoran",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "PrioritasRestoran",
+        "description": "Peringkat aspek per restoran; ``sumber_label`` menandai label pilot atau final."
+      },
       "Rekomendasi": {
         "properties": {
           "aspect": {
@@ -535,6 +678,58 @@
           "action"
         ],
         "title": "Rekomendasi"
+      },
+      "RestoranPrioritas": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kode"
+          },
+          "nama": {
+            "type": "string",
+            "title": "Nama"
+          },
+          "kota": {
+            "type": "string",
+            "title": "Kota",
+            "default": ""
+          },
+          "kategori": {
+            "type": "string",
+            "title": "Kategori",
+            "default": ""
+          },
+          "n_ulasan": {
+            "type": "integer",
+            "title": "N Ulasan"
+          },
+          "prioritas": {
+            "items": {
+              "$ref": "#/components/schemas/AspectPriority"
+            },
+            "type": "array",
+            "title": "Prioritas",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nama",
+          "n_ulasan"
+        ],
+        "title": "RestoranPrioritas"
       },
       "ValidationError": {
         "properties": {

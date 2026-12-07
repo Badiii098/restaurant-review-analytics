@@ -18,7 +18,7 @@ from conftest import make_project
 pytestmark = pytest.mark.kasus("S-02")
 
 ENDPOINT = ["status", "data", "anotasi", "kebutuhan", "desain", "iterasi", "hasil/terakhir",
-            "sensitivitas", "pengujian", "pakar", "hipotesis"]
+            "sensitivitas", "pengujian", "pakar", "hipotesis", "prioritas/restoran"]
 
 
 @pytest.fixture(scope="module")
@@ -151,3 +151,63 @@ def test_langkah_api_portabel(klien: TestClient) -> None:
 
     teks = _json.dumps([klien.get(f"/api/v1/{n}").json() for n in ENDPOINT])
     assert "PYTHONPATH=" not in teks
+
+
+# --- Peringkat aspek per restoran (iterasi 1) -------------------------------------
+
+
+@pytest.fixture(scope="module")
+def proyek_pilot(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    import shutil
+
+    root = make_project(tmp_path_factory.mktemp("api-pilot"), n_reviews=200)
+    referensi = root / "data" / "reference"
+    shutil.copy(referensi / "labels.csv", referensi / "labels_pilot.csv")
+    tahap.analisis(Config.load(root=root, override="config/pilot.yaml"))
+    return root
+
+
+def test_prioritas_restoran_sama_dengan_repository_dan_bertanda_pilot(proyek_pilot: Path) -> None:
+    import pandas as pd
+
+    klien = TestClient(create_app(Config.load(root=proyek_pilot), dist_dir=proyek_pilot / "x"))
+    isi = klien.get("/api/v1/prioritas/restoran").json()
+    assert isi["status"] == "selesai"
+    assert isi["sumber_label"] == "pilot"
+    n_label = pd.read_csv(proyek_pilot / "data" / "reference" / "labels_pilot.csv")["review_id"].nunique()
+    assert isi["n_label"] == n_label
+    assert any("label pilot" in p and f"n = {n_label}" in p for p in isi["peringatan"])
+    assert any("data contoh" in p for p in isi["peringatan"])
+
+    gudang = ResultRepository(Config.load(root=proyek_pilot).path("paths.db_path"))
+    harapan = [(r["restaurant"], r["aspect"], r["rank"], round(r["priority"], 6))
+               for r in gudang.load_restaurant_priorities()]
+    dari_api = [(r["nama"], p["aspect"], p["rank"], round(p["priority"], 6))
+                for r in isi["restoran"] for p in r["prioritas"]]
+    assert sorted(dari_api) == sorted(harapan)
+    assert all([p["rank"] for p in r["prioritas"]] == [1, 2, 3, 4, 5] for r in isi["restoran"])
+    assert sum(r["n_ulasan"] for r in isi["restoran"]) == 200
+
+
+def test_prioritas_satu_restoran_dan_404(proyek_pilot: Path) -> None:
+    klien = TestClient(create_app(Config.load(root=proyek_pilot), dist_dir=proyek_pilot / "x"))
+    semua = klien.get("/api/v1/prioritas/restoran").json()["restoran"]
+    satu = klien.get(f"/api/v1/prioritas/restoran/{semua[0]['id']}").json()
+    assert [r["nama"] for r in satu["restoran"]] == [semua[0]["nama"]]
+    assert satu["sumber_label"] == "pilot"
+    assert klien.get("/api/v1/prioritas/restoran/tidak-ada").status_code == 404
+
+
+def test_prioritas_restoran_label_final_tanpa_peringatan_pilot(klien: TestClient) -> None:
+    isi = klien.get("/api/v1/prioritas/restoran").json()
+    assert isi["sumber_label"] == "final"
+    assert not any("pilot" in p for p in isi["peringatan"])
+
+
+def test_prioritas_restoran_belum_ada_menuntun(tmp_path: Path) -> None:
+    root = make_project(tmp_path, n_reviews=60)
+    klien = TestClient(create_app(Config.load(root=root), dist_dir=tmp_path / "x"))
+    isi = klien.get("/api/v1/prioritas/restoran").json()
+    assert isi["status"] == "belum_tersedia"
+    assert "config/pilot.yaml" in isi["langkah"]
+    assert klien.get("/api/v1/prioritas/restoran/r01").status_code == 404

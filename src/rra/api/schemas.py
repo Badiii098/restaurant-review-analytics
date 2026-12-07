@@ -43,3 +43,26 @@ class Hasil(BaseModel):
 
 class AnalisisBaru(BaseModel):
     run_id: int
+
+
+class RestoranPrioritas(BaseModel):
+    id: str
+    kode: str | None = None
+    nama: str
+    kota: str = ""
+    kategori: str = ""
+    n_ulasan: int
+    prioritas: list[AspectPriority] = []
+
+
+class PrioritasRestoran(BaseModel):
+    """Peringkat aspek per restoran; ``sumber_label`` menandai label pilot atau final."""
+
+    status: str
+    langkah: str | None = None
+    run: dict[str, Any] | None = None
+    sumber_label: str | None = None
+    n_label: int | None = None
+    data_contoh: bool = False
+    peringatan: list[str] = []
+    restoran: list[RestoranPrioritas] = []

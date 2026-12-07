@@ -9,6 +9,7 @@ perintah yang membuatnya.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -223,9 +224,14 @@ def simpan(cfg: Config, pipeline: Any, keluaran: Any) -> int:
         raise RuntimeError("Pipeline tidak menghasilkan modul keputusan.")
     gudang = _gudang(cfg)
     ulasan = pipeline.load_reviews()
+    konfigurasi = cfg.as_dict()
+    # asal label ikut tersimpan agar API dapat menandai angka dari label pilot
+    konfigurasi["labels"] = {**(konfigurasi.get("labels") or {}),
+                             "sumber": str(cfg.get("labels.sumber", "final")),
+                             "n_terpakai": int(keluaran.n_labels)}
     run_id = gudang.save_run(model_name=keluaran.model_name, decision=keluaran.decision,
                              severities=severity_map(ulasan), reviews=ulasan,
-                             timings=keluaran.timings, config=cfg.as_dict())
+                             timings=keluaran.timings, config=konfigurasi)
     gudang.save_predictions(run_id, keluaran.predictions)
     bersih = keluaran.clean_reviews
     gudang.save_restaurant_priorities(run_id, keputusan_per_restoran(
@@ -233,6 +239,71 @@ def simpan(cfg: Config, pipeline: Any, keluaran: Any) -> int:
         clean_text={c.review_id: c.text_clean for c in bersih},
         clauses={c.review_id: c.clauses for c in bersih}, model_name=keluaran.model_name))
     return run_id
+
+
+def _restoran_terdaftar(cfg: Config) -> dict[str, dict]:
+    """Nama restoran → baris ``config/restaurants.csv`` (kode, kota, kategori)."""
+    import csv  # noqa: PLC0415
+
+    daftar = cfg.root / "config" / "restaurants.csv"
+    if not daftar.exists():
+        return {}
+    with daftar.open(encoding="utf-8", newline="") as handle:
+        return {row["nama"]: row for row in csv.DictReader(handle) if row.get("nama")}
+
+
+def _id_restoran(kode: str | None, nama: str) -> str:
+    return kode or re.sub(r"[^a-z0-9]+", "-", nama.lower()).strip("-")
+
+
+def prioritas_restoran(cfg: Config, id_restoran: str | None = None) -> dict | None:
+    """Peringkat aspek per restoran dari hasil terakhir yang tersimpan.
+
+    Selalu menyertakan asal label (``pilot``/``final``) dan peringatan, agar
+    angka dari label pilot tidak terbaca sebagai hasil Bab IV. ``None`` bila
+    ``id_restoran`` diminta tetapi tidak ada (API menjawab 404).
+    """
+    langkah = "python -m rra.cli run --override config/pilot.yaml"
+    gudang = _gudang(cfg)
+    run = gudang.load_run()
+    baris = gudang.load_restaurant_priorities(run["run_id"]) if run else []
+    if not baris:
+        return None if id_restoran is not None else _belum(langkah, restoran=[], peringatan=[])
+
+    label = (run.get("config") or {}).get("labels") or {}
+    sumber = str(label.get("sumber", "tidak_diketahui"))
+    n_label = label.get("n_terpakai")
+    meta = _json(cfg.path("paths.reference") / "dataset_meta.json") or {}
+    data_contoh = bool(meta.get("data_contoh", False))
+    peringatan = []
+    if sumber != "final":
+        peringatan.append(f"Angka model masih dari label pilot (n = {n_label} ulasan, satu anotator), "
+                          "bukan 500 label final dua anotator. Jangan dikutip sebagai hasil Bab IV."
+                          if sumber == "pilot" else
+                          "Asal label hasil ini tidak tercatat; jalankan ulang analisis.")
+    if data_contoh:
+        peringatan.append("Ulasan adalah data contoh sintetis, bukan ulasan Google Maps.")
+
+    terdaftar = _restoran_terdaftar(cfg)
+    per: dict[str, dict] = {}
+    for row in baris:
+        nama = row["restaurant"]
+        if nama not in per:
+            info = terdaftar.get(nama, {})
+            kode = info.get("kode") or None
+            per[nama] = {"id": _id_restoran(kode, nama), "kode": kode, "nama": nama,
+                         "kota": info.get("kota", ""), "kategori": info.get("kategori", ""),
+                         "n_ulasan": int(row["n_reviews"]), "prioritas": []}
+        per[nama]["prioritas"].append(row)
+    restoran = sorted(per.values(), key=lambda r: (r["kode"] or "~", r["nama"]))
+    if id_restoran is not None:
+        restoran = [r for r in restoran if r["id"] == id_restoran]
+        if not restoran:
+            return None
+    return {"status": SELESAI, "langkah": None,
+            "run": {k: run[k] for k in ("run_id", "created_at", "model_name", "n_reviews", "weights")},
+            "sumber_label": sumber, "n_label": n_label, "data_contoh": data_contoh,
+            "peringatan": peringatan, "restoran": restoran}
 
 
 def sensitivitas(cfg: Config) -> dict:
