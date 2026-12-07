@@ -77,7 +77,7 @@ def main() -> int:
     dipakai = batasi(bertanda, batas, restoran=sampel) if sampel else []
 
     _tulis_csv(root / "data" / "processed" / "scraping" / "ulasan_bertanda.csv", bertanda,
-               ["review_id", "restaurant", "rating", "date", "text", *TANDA, "sah"])
+               ["review_id", "kode", "rating", "date", "text", *TANDA, "sah"])
     ringkas = rekap(kandidat, bertanda, dipakai, batas, sampel)
     _tulis_csv(root / "reports" / "rekap_restoran.csv", ringkas, list(ringkas[0]) if ringkas else ["kode"])
 
@@ -98,7 +98,8 @@ def main() -> int:
     tabel = tabel_markdown([r for r in ringkas if r["sampel"]], rentang, batas)
     (root / "reports" / "tabel_3_1.md").write_text(tabel, encoding="utf-8")
     keluaran = cfg.path("paths.reviews_file")
-    _tulis_csv(keluaran, ke_kontrak(dipakai), ["review_id", "text", "rating", "date", "restaurant"])
+    nama = {r["kode"]: r.get("nama") or r["kode"] for r in kandidat}
+    _tulis_csv(keluaran, ke_kontrak(dipakai, nama), ["review_id", "text", "rating", "date", "restaurant"])
     meta = root / "data" / "reference" / "dataset_meta.json"
     meta.parent.mkdir(parents=True, exist_ok=True)
     meta.write_text(json.dumps({

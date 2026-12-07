@@ -61,7 +61,7 @@ def hitung_ulasan_dalam_rentang(maps_dir: Path, rentang: tuple[int, int]) -> dic
     baris = baca_jsonl(Path(maps_dir))
     if not baris:
         return {}
-    kode = {r["restaurant"] for r in baris}
+    kode = {r["kode"] for r in baris}
     jumlah = hitung_tersedia(tandai(baris, rentang))
     return {k: int(jumlah.get(k, 0)) for k in sorted(kode)}
 

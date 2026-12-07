@@ -59,13 +59,13 @@ def test_setiap_jenis_ulasan_tak_sah_ditandai_bukan_dihapus(tmp_path: Path) -> N
 
 
 def test_ulasan_pendek_tetap_sah() -> None:
-    baris = [{"review_id": "x", "restaurant": "r01", "text": "ok", "date": "2023-01-01",
+    baris = [{"review_id": "x", "kode": "r01", "text": "ok", "date": "2023-01-01",
               "rating": 4.0, "_penulis": ""}]
     assert tandai(baris, RENTANG)[0]["sah"]
 
 
 def test_batas_mengambil_ulasan_sah_terbaru_dan_deterministik() -> None:
-    baris = [{"review_id": f"id{i:04d}", "restaurant": "r01", "text": f"ulasan {i}",
+    baris = [{"review_id": f"id{i:04d}", "kode": "r01", "text": f"ulasan {i}",
               "date": f"202{1 + i % 6}-0{1 + i % 9}-1{i % 10}", "rating": 4.0, "_penulis": ""}
              for i in range(900)]
     bertanda = tandai(baris, RENTANG)
@@ -84,7 +84,7 @@ def test_restoran_di_bawah_batas_memakai_semua_dan_hanya_sampel(tmp_path: Path) 
     bertanda = tandai(baca_jsonl(tmp_path / "a"), RENTANG)
     assert hitung_tersedia(bertanda) == {"r01": 2, "r02": 3}
     dipakai = batasi(bertanda, 625, restoran=["r02"])
-    assert {r["restaurant"] for r in dipakai} == {"r02"} and len(dipakai) == 3
+    assert {r["kode"] for r in dipakai} == {"r02"} and len(dipakai) == 3
     ringkas = rekap([{"kode": "r01", "nama": "A"}, {"kode": "r02", "nama": "B"}],
                     bertanda, dipakai, 625, ["r02"])
     assert (ringkas[0]["mentah"], ringkas[0]["tersedia"], ringkas[0]["dipakai"]) == (9, 2, 0)
@@ -93,7 +93,8 @@ def test_restoran_di_bawah_batas_memakai_semua_dan_hanya_sampel(tmp_path: Path) 
 
 def test_keluaran_memenuhi_kontrak_tanpa_penulis(tmp_path: Path) -> None:
     _contoh(tmp_path)
-    kontrak = ke_kontrak(batasi(tandai(baca_jsonl(tmp_path), RENTANG), 625))
+    kontrak = ke_kontrak(batasi(tandai(baca_jsonl(tmp_path), RENTANG), 625), {"r01": "Sate A"})
+    assert {r["restaurant"] for r in kontrak} == {"Sate A"}
     assert all(set(r) == {"review_id", "text", "rating", "date", "restaurant"} for r in kontrak)
     berkas = tmp_path / "reviews.csv"
     with berkas.open("w", encoding="utf-8", newline="") as handle:
@@ -136,7 +137,7 @@ def test_skrip_dengan_sampel_menulis_kontrak_dan_tabel(tmp_path: Path) -> None:
     proses = _jalankan(root)
     assert proses.returncode == 0, proses.stderr
     ulasan = ReviewLoader.from_csv(root / "data" / "raw" / "reviews.csv")
-    assert len(ulasan) == 2 and {u.restaurant for u in ulasan} == {"r01"}
+    assert len(ulasan) == 2 and {u.restaurant for u in ulasan} == {"Satu"}
     tabel = (root / "reports" / "tabel_3_1.md").read_text(encoding="utf-8")
     assert "| r01 | Satu | Jakarta | K1 | 2 | 2 |" in tabel
     meta = json.loads((root / "data" / "reference" / "dataset_meta.json").read_text(encoding="utf-8"))
