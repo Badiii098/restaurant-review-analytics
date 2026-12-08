@@ -190,6 +190,9 @@ atau Brave lewat `--cdp`):
 # WAJIB sekali: login manual (Google membatasi 10 ulasan untuk pengunjung anonim)
 .venv/bin/python scripts/scraping/scrape_maps.py --login
 
+# verifikasi tempat: sematkan url + nama_maps (baris CEK/GAGAL diisi manual), lalu commit
+.venv/bin/python scripts/scraping/resolve_tempat.py --terapkan
+
 # uji kecil: selector, teks utuh, ulasan tanpa teks ikut tersimpan
 .venv/bin/python scripts/scraping/scrape_maps.py --only r01 --maks-kartu 200
 
@@ -201,7 +204,8 @@ atau Brave lewat `--cdp`):
 .venv/bin/python scripts/scraping/scrape_maps.py --cdp http://127.0.0.1:9222 --only r01
 ```
 
-Keluaran: `data/raw/maps/<kode>_hasil.jsonl` dan `<kode>_hasil.meta.json` (alasan berhenti).
+Scraper hanya mengambil restoran yang kolom `url`-nya terisi dan judul tempatnya cocok.
+Keluaran: `data/raw/maps/<kode>_hasil.jsonl` dan `<kode>_hasil.meta.json` (status, alasan berhenti).
 Lanjutkan dengan langkah 1–3 bagian 5.1. Jangan jalankan `konsolidasi_data.py` (memotong ke
 400 ulasan). Aturan berhenti, kriteria inklusi/eksklusi, dan kendali mutu:
 [`docs/AKUISISI_DATA.md`](docs/AKUISISI_DATA.md).

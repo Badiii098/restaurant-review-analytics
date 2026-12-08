@@ -66,6 +66,33 @@ seluruh baris dapat dipakai.
 
 ## 4. Prosedur pengambilan
 
+### 4.1 Verifikasi identitas tempat (wajib sebelum scraping)
+
+Pencarian berdasarkan nama bisa mendarat di tempat lain. Contohnya hasil resolusi
+November: "Solaria Grand Indonesia" → "Leko Grand Indonesia", "Pempek Bung Cikini" →
+"Pempek Bung Ama" (Depok). Karena itu scraper **hanya** mengambil restoran yang kolom
+`url`-nya sudah diisi. Judul tempat di Maps juga dicocokkan dengan kolom `nama_maps`;
+bila skornya < 0,80, ulasan tidak diambil.
+
+```bash
+# daftar kandidat aktif -> tempat terbaik di Maps (OK / CEK / GAGAL), nama resmi, alamat, total ulasan
+.venv/bin/python scripts/scraping/resolve_tempat.py
+# sematkan url + nama_maps untuk baris OK yang url-nya masih kosong
+.venv/bin/python scripts/scraping/resolve_tempat.py --terapkan
+```
+
+Lalu periksa **setiap** baris dengan mata (nama + alamat), termasuk baris OK:
+
+- **CEK/GAGAL:** buka Google Maps, cari restoran yang dimaksud, lalu salin URL
+  `/maps/place/...` ke kolom `url` dan nama resminya ke kolom `nama_maps`.
+- **Restoran tidak ada** (tutup, pindah, atau nama di daftar bukan tempat nyata): ubah
+  `aktif=0`.
+- Commit `config/restaurants.csv`. Perubahan nama cabang dan `aktif=0` adalah keputusan
+  **Tahap 1 purposive** dan dilaporkan (jumlah kandidat yang lolos syarat awal bisa
+  berubah dari 18).
+
+### 4.2 Pengambilan ulasan
+
 > **Penting — batas 10 ulasan untuk pengunjung anonim.** Sejak 2026 Google Maps
 > hanya menampilkan 10 ulasan bila belum masuk, lalu memasang dinding login saat
 > tombol "Lihat ulasan lainnya" diklik. Karena itu sesi scraping **wajib login
@@ -87,10 +114,26 @@ Alasan berhenti tercatat pada `<kode>_hasil.meta.json` (kolom `berhenti`):
 | `habis` | daftar habis, sesuai total ulasan Google | angka tepat |
 | `macet` | daftar berhenti memuat jauh di bawah total Google (< 90%) | `≥N` (batas bawah); ulangi restoran itu |
 | `batas_pengaman` | 3.000 kartu tercapai | `≥N` (batas bawah), dilaporkan sebagai batasan |
+| `habis_tanpa_total` | daftar habis tetapi total Google tak terbaca | `≥N`; ulangi restoran itu |
 | `target` | mode `--pilot` saja | tidak dipakai untuk Tabel 3.1 |
 
+Status tanpa ulasan:
+
+| Status | Arti | Tindakan |
+|---|---|---|
+| `url_belum_diverifikasi` | kolom `url` kosong | jalankan bagian 4.1 |
+| `tempat_tidak_cocok` | judul tempat di Maps tidak cocok dengan `nama_maps`/`nama` | periksa URL |
+| `tab_ulasan_gagal`, `kosong`, `error:…` | halaman atau daftar ulasan tidak terbuka | ulangi dengan `--only` |
+| `perlu_login` | sesi belum login | `--login` lalu ulangi |
+
+Daftar yang macet di bawah 50 kartu dimuat ulang dan diulang sekali secara otomatis.
+Run yang gagal (0 kartu) tidak menimpa hasil sebelumnya, dan ulasan dari tempat lain
+tidak digabung.
+
 Status `tidak_terurut` berarti urutan "Terbaru" gagal dipilih, sehingga aturan
-tahun tidak sah. Ulangi restoran itu.
+tahun tidak sah. Ulangi restoran itu. `siapkan_ulasan.py` mencetak semua kandidat
+yang perlu diulang, dan `pilih_restoran.py --tulis` menolak menetapkan sampel sampai
+semua kandidat aktif berstatus `ok` atau `batas_pengaman`.
 
 ```bash
 # 0) sekali saja: dependensi + browser Chromium untuk Playwright
@@ -99,6 +142,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 # 1) LOGIN SEKALI (jendela terbuka; login manual; skrip menunggu maks. 300 detik)
 .venv/bin/python scripts/scraping/scrape_maps.py --login
+
+# 1b) verifikasi tempat dan sematkan URL (bagian 4.1)
+.venv/bin/python scripts/scraping/resolve_tempat.py --terapkan
 
 # 2) uji kecil: selector, teks utuh, ulasan tanpa teks ikut tersimpan
 .venv/bin/python scripts/scraping/scrape_maps.py --only r01 --maks-kartu 200
