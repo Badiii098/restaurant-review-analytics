@@ -22,6 +22,7 @@ Aturan mengikuti BAB III:
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import unicodedata
@@ -41,8 +42,33 @@ _SPASI = re.compile(r"\s+")
 
 
 #: Alasan berhenti yang membuat ``Tersedia`` hanya batas bawah: batas pengaman
-#: jumlah kartu, atau daftar berhenti memuat jauh sebelum total yang ditampilkan Google.
-BERHENTI_BATAS_BAWAH = ("batas_pengaman", "macet")
+#: jumlah kartu, daftar berhenti memuat jauh sebelum total yang ditampilkan Google,
+#: atau daftar berhenti sementara total Google tidak terbaca sehingga tak dapat diperiksa.
+BERHENTI_BATAS_BAWAH = ("batas_pengaman", "macet", "habis_tanpa_total")
+
+#: Status meta yang berarti pengambilan sah dan lengkap untuk tahap 2 purposive
+#: (``batas_pengaman`` diterima sebagai batas bawah yang dilaporkan).
+STATUS_SAH = ("ok", "batas_pengaman")
+
+#: Skor minimum kecocokan nama tempat di Google Maps dengan nama di daftar kandidat.
+AMBANG_COCOK = 0.80
+
+
+def _nama_normal(teks: str) -> str:
+    t = unicodedata.normalize("NFKD", (teks or "").lower())
+    return _SPASI.sub(" ", re.sub(r"[^a-z0-9 ]+", " ", t)).strip()
+
+
+def kecocokan_nama(a: str | None, b: str | None) -> float:
+    """Kemiripan dua nama tempat (0-1), tanpa memedulikan huruf besar, tanda baca, dan aksen.
+
+    Nama kosong selalu 0. Skor ini hanya menyaring tempat yang jelas salah; identitas
+    tempat tetap diverifikasi manual (nama + alamat) sebelum URL disematkan.
+    """
+    x, y = _nama_normal(a or ""), _nama_normal(b or "")
+    if not x or not y:
+        return 0.0
+    return round(difflib.SequenceMatcher(None, x, y).ratio(), 3)
 
 
 def jumlah_dari_teks(teks: str | None) -> int | None:
@@ -52,8 +78,14 @@ def jumlah_dari_teks(teks: str | None) -> int | None:
 
 
 def alasan_berhenti_habis(kartu: int, jumlah_google: int | None, ambang: float = 0.9) -> str:
-    """``habis`` bila daftar benar-benar habis, ``macet`` bila berhenti jauh di bawah total Google."""
-    if jumlah_google and kartu < ambang * jumlah_google:
+    """Alasan berhenti saat tidak ada kartu baru lagi.
+
+    ``habis`` bila mendekati total Google, ``macet`` bila jauh di bawahnya, dan
+    ``habis_tanpa_total`` bila total Google tidak terbaca sehingga tidak dapat dipastikan.
+    """
+    if not jumlah_google:
+        return "habis_tanpa_total"
+    if kartu < ambang * jumlah_google:
         return "macet"
     return "habis"
 

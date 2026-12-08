@@ -65,8 +65,10 @@ sys.path.insert(0, str(ROOT / "src"))
 from utils_teks import normalize_text, parse_date, parse_rating  # noqa: E402
 
 from rra.io_layer.akuisisi import (  # noqa: E402
+    AMBANG_COCOK,
     alasan_berhenti_habis,
     jumlah_dari_teks,
+    kecocokan_nama,
     lewat_batas_tahun,
 )
 
@@ -203,6 +205,14 @@ JS_INFO_TEMPAT = """
   const rating = document.querySelector('div.F7nice span[aria-hidden="true"]');
   const jumlah = document.querySelector('div.F7nice span[aria-label*="ulasan"]');
   const kategori = document.querySelector('button[jsaction*="category"]');
+  // total ulasan: "(1.234)" di samping rating; cadangan: aria-label "1.234 ulasan"
+  let jumlahTeks = jumlah ? (jumlah.innerText.trim() || jumlah.getAttribute('aria-label')) : null;
+  if (!jumlahTeks) {
+    const label = [...document.querySelectorAll('[aria-label]')]
+      .map(e => (e.getAttribute('aria-label') || '').trim())
+      .find(l => /^[\\d.,\\s]+ulasan$/i.test(l));
+    jumlahTeks = label || null;
+  }
   return {
     nama: judul ? judul.innerText.trim() : null,
     alamat: alamat ? alamat.innerText
@@ -211,7 +221,7 @@ JS_INFO_TEMPAT = """
         .replace(/^Alamat:\\s*/i, '')
         .trim() : null,
     rating: rating ? rating.innerText.trim() : null,
-    jumlah_ulasan_teks: jumlah ? jumlah.innerText.trim() : null,
+    jumlah_ulasan_teks: jumlahTeks,
     kategori: kategori ? kategori.innerText.trim() : null,
     url: location.href
   };
@@ -595,9 +605,20 @@ def kumpulkan(page, *, sampai_tahun: int, maks_kartu: int, max_scroll: int,
 
 
 # -------------------------------------------------------------- per restoran ---
+def cek_tempat(row: dict, nama_maps: str | None) -> dict:
+    """Bandingkan judul tempat di Maps dengan ``nama_maps`` terverifikasi (atau ``nama``)."""
+    acuan = (row.get("nama_maps") or "").strip() or row.get("nama", "")
+    skor = kecocokan_nama(acuan, nama_maps)
+    return {"acuan": acuan, "nama_maps": nama_maps, "skor": skor, "cocok": skor >= AMBANG_COCOK}
+
+
 def ambil_restoran(page, row: dict, aturan: dict, simpan_antara=None) -> dict:
-    """Satu restoran. ``aturan``: sampai_tahun, maks_kartu, max_scroll, target (opsional)."""
+    """Satu restoran. ``aturan``: sampai_tahun, maks_kartu, max_scroll, target (opsional),
+    izinkan_kueri (bawaan salah: tempat harus disematkan lewat kolom ``url``)."""
     kode = row["kode"]
+    if not (row.get("url") or "").strip().startswith("http") and not aturan.get("izinkan_kueri"):
+        print(f"  [{kode}] dilewati: kolom url belum diisi (jalankan resolve_tempat.py)", flush=True)
+        return {"kode": kode, "status": "url_belum_diverifikasi", "jumlah": 0, "data": [], "info": {}}
     kueri = (row.get("url") or "").strip() or row["query"]
     url = kueri if kueri.startswith("http") else (
         "https://www.google.com/maps/search/?api=1&query="
@@ -634,6 +655,12 @@ def ambil_restoran(page, row: dict, aturan: dict, simpan_antara=None) -> dict:
             info["nama"] = (page.evaluate(JS_STATUS_HALAMAN) or {}).get("h1", "")
         except Exception:
             pass
+    tempat = cek_tempat(row, info.get("nama"))
+    info["kecocokan"] = tempat
+    if not tempat["cocok"]:
+        print(f"      tempat TIDAK cocok: Maps \"{tempat['nama_maps']}\" vs \"{tempat['acuan']}\" "
+              f"(skor {tempat['skor']:.2f}); ulasan tidak diambil", flush=True)
+        return {"kode": kode, "status": "tempat_tidak_cocok", "jumlah": 0, "data": [], "info": info}
     if not tab_ulasan(page):
         return {"kode": kode, "status": "tab_ulasan_gagal", "jumlah": 0, "data": [], "info": info}
 
@@ -651,11 +678,26 @@ def ambil_restoran(page, row: dict, aturan: dict, simpan_antara=None) -> dict:
         def antara(data, stat):
             simpan_antara({"kode": kode, "status": "berjalan", "jumlah": len(data), "data": data,
                            "info": info, "stat": stat, "siap": siap})
-    data, stat = kumpulkan(page, sampai_tahun=aturan["sampai_tahun"],
-                           maks_kartu=aturan["maks_kartu"], max_scroll=aturan["max_scroll"],
-                           target=aturan.get("target"),
-                           jumlah_google=jumlah_dari_teks(info.get("jumlah_ulasan_teks")),
-                           simpan_antara=antara)
+    def ambil():
+        return kumpulkan(page, sampai_tahun=aturan["sampai_tahun"],
+                         maks_kartu=aturan["maks_kartu"], max_scroll=aturan["max_scroll"],
+                         target=aturan.get("target"),
+                         jumlah_google=jumlah_dari_teks(info.get("jumlah_ulasan_teks")),
+                         simpan_antara=antara)
+
+    data, stat = ambil()
+    if stat.get("berhenti") == "macet" and len(data) < 50:
+        # daftar sering tertahan di 10 kartu pertama: muat ulang tempat lalu ulangi sekali
+        print(f"      macet di {len(data)} kartu; muat ulang dan ulangi sekali", flush=True)
+        page.reload(wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_timeout(random.randint(3200, 4200))
+        if tab_ulasan(page):
+            terurut = sortir_terbaru(page)
+            siap["sortir_terbaru"] = terurut
+            siap["diulang"] = True
+            data2, stat2 = ambil()
+            if len(data2) >= len(data):
+                data, stat = data2, stat2
     return {"kode": kode, "status": status_dari(stat.get("berhenti"), data, terurut),
             "jumlah": len(data), "data": data, "info": info, "stat": stat, "siap": siap}
 
@@ -720,6 +762,9 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, aturan: dict) -> Path:
                         lama.append(json.loads(line))
                     except json.JSONDecodeError:
                         pass
+    nama_kini = (hasil.get("info") or {}).get("nama")
+    if nama_kini:                   # jangan campur ulasan dari tempat lain (run tanpa URL)
+        lama = [b for b in lama if not b.get("nama_tempat_maps") or b["nama_tempat_maps"] == nama_kini]
     sudah = {b.get("review_id") for b in lama if b.get("review_id")}
     gabung = lama + [b for b in baris if b.get("review_id") not in sudah]
     for i, b in enumerate(gabung, 1):
@@ -727,9 +772,10 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, aturan: dict) -> Path:
     baris = gabung
     hasil["jumlah"] = len(gabung)
 
-    with base.with_suffix(".jsonl").open("w", encoding="utf-8") as fh:
-        for b in baris:
-            fh.write(json.dumps(b, ensure_ascii=False) + "\n")
+    if hasil["data"]:               # run gagal (0 kartu) tidak menimpa hasil sebelumnya
+        with base.with_suffix(".jsonl").open("w", encoding="utf-8") as fh:
+            for b in baris:
+                fh.write(json.dumps(b, ensure_ascii=False) + "\n")
 
     meta = {
         "kode": kode,
@@ -771,6 +817,8 @@ def main() -> int:
     ap.add_argument("--target", type=int, default=None,
                     help="berhenti setelah N ulasan berteks (bawaan: tidak ada, pakai aturan tahun)")
     ap.add_argument("--max-scroll", type=int, default=1500, help="batas pengaman jumlah gulir")
+    ap.add_argument("--izinkan-kueri", action="store_true",
+                    help="khusus uji: izinkan restoran tanpa url (cari berdasarkan nama)")
     ap.add_argument("--limit", type=int, default=None, help="batasi jumlah restoran")
     ap.add_argument("--only", default=None, help="kode restoran, mis. r01,r04")
     ap.add_argument("--pilot", action="store_true", help="2 restoran x 60 ulasan berteks")
@@ -789,7 +837,8 @@ def main() -> int:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
 
     aturan = {"sampai_tahun": args.sampai_tahun, "maks_kartu": args.maks_kartu,
-              "max_scroll": args.max_scroll, "target": 60 if args.pilot else args.target}
+              "max_scroll": args.max_scroll, "target": 60 if args.pilot else args.target,
+              "izinkan_kueri": args.izinkan_kueri or args.pilot}
     only = {s.strip() for s in args.only.split(",")} if args.only else None
     limit = 2 if args.pilot else args.limit
     rows = baca_config(Path(args.config), only, limit)

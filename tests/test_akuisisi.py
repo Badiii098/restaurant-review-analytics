@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from rra.io_layer.akuisisi import (
+    AMBANG_COCOK,
     alasan_berhenti_habis,
     baca_jsonl,
     baca_meta,
@@ -20,6 +21,7 @@ from rra.io_layer.akuisisi import (
     hitung_tersedia,
     jumlah_dari_teks,
     ke_kontrak,
+    kecocokan_nama,
     lewat_batas_tahun,
     rekap,
     tabel_markdown,
@@ -208,4 +210,21 @@ def test_jumlah_google_dan_alasan_habis_atau_macet() -> None:
     assert jumlah_dari_teks("") is None and jumlah_dari_teks(None) is None
     assert alasan_berhenti_habis(950, 1000) == "habis"
     assert alasan_berhenti_habis(400, 1000) == "macet"
-    assert alasan_berhenti_habis(400, None) == "habis"
+    assert alasan_berhenti_habis(5, None) == "habis_tanpa_total"
+
+
+def test_kecocokan_nama_tempat() -> None:
+    assert kecocokan_nama("Bakmi GM Plaza Senayan", "Bakmi GM - Plaza Senayan") >= AMBANG_COCOK
+    assert kecocokan_nama("Sushi Tei Plaza Senayan", "sushi tei plaza senayan") == 1.0
+    assert kecocokan_nama("Solaria Grand Indonesia", "Leko Grand Indonesia") < AMBANG_COCOK
+    assert kecocokan_nama("Pempek Bung Cikini", "Pempek Bung Ama") < AMBANG_COCOK
+    assert kecocokan_nama("", "") == 0.0 and kecocokan_nama("Sushi Tei", None) == 0.0
+
+
+def test_habis_tanpa_total_adalah_batas_bawah(tmp_path: Path) -> None:
+    _tulis(tmp_path, "r01", [{"review_id": "p", "teks": "enak", "tanggal": "2025-01-01"}])
+    (tmp_path / "r01_hasil.meta.json").write_text(
+        json.dumps({"kode": "r01", "status": "habis_tanpa_total", "berhenti": "habis_tanpa_total"}))
+    bertanda = tandai(baca_jsonl(tmp_path), RENTANG)
+    ringkas = rekap([{"kode": "r01", "nama": "A"}], bertanda, [], 625, (), baca_meta(tmp_path))
+    assert ringkas[0]["tersedia_batas_bawah"]

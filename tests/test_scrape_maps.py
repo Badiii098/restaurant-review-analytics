@@ -123,8 +123,11 @@ def test_batas_pengaman_dan_daftar_habis(browser) -> None:
     _, stat = _jalankan(browser, _kartu(300, n_baru=300), maks_kartu=50)
     assert stat["berhenti"] == "batas_pengaman" and 50 <= stat["kartu"] < 80
 
-    _, stat = _jalankan(browser, _kartu(60, n_baru=60))
+    _, stat = _jalankan(browser, _kartu(60, n_baru=60), jumlah_google=60)
     assert stat["berhenti"] == "habis" and stat["kartu"] == 60
+
+    _, stat = _jalankan(browser, _kartu(60, n_baru=60))      # total Google tak terbaca
+    assert stat["berhenti"] == "habis_tanpa_total"
 
     _, stat = _jalankan(browser, _kartu(60, n_baru=60), jumlah_google=500)
     assert stat["berhenti"] == "macet"
@@ -151,3 +154,78 @@ def test_status_dari_alasan_berhenti() -> None:
     assert sm.status_dari("macet", [1]) == "macet"
     assert sm.status_dari("batas_tahun", [1], terurut=False) == "tidak_terurut"
     assert sm.status_dari("habis", []) == "kosong"
+
+
+
+def test_tempat_dicocokkan_dengan_nama_terverifikasi() -> None:
+    sm = _modul()
+    assert sm.cek_tempat({"nama": "Solaria Grand Indonesia"}, "Leko Grand Indonesia")["cocok"] is False
+    assert sm.cek_tempat({"nama": "Bakmi GM Plaza Senayan"}, "Bakmi GM - Plaza Senayan")["cocok"]
+    # nama_maps hasil verifikasi menjadi acuan, walau berbeda dari nama di daftar kandidat
+    baris = {"nama": "Bebek Kaleyo Bekasi", "nama_maps": "Bebek Kaleyo Jatiasih"}
+    assert sm.cek_tempat(baris, "Bebek Kaleyo Jatiasih")["skor"] == 1.0
+    assert sm.cek_tempat(baris, "")["cocok"] is False
+
+
+def test_restoran_tanpa_url_dilewati_tanpa_membuka_halaman() -> None:
+    sm = _modul()
+    aturan = {"sampai_tahun": 2021, "maks_kartu": 3000, "max_scroll": 10}
+    hasil = sm.ambil_restoran(None, {"kode": "r01", "nama": "A", "query": "A", "url": ""}, aturan)
+    assert hasil["status"] == "url_belum_diverifikasi" and hasil["data"] == []
+
+
+def test_halaman_tempat_lain_ditolak(browser) -> None:
+    import http.server
+    import threading
+
+    halaman = ('<html><body><h1>Leko Grand Indonesia</h1><div role="tab">Ulasan</div>'
+               '<div class="F7nice"><span aria-label="1.234 ulasan">(1.234)</span></div></body></html>')
+
+    class Penangan(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(halaman.encode())
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Penangan)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        sm = _modul()
+        page = browser.new_page()
+        aturan = {"sampai_tahun": 2021, "maks_kartu": 3000, "max_scroll": 10}
+        baris = {"kode": "r03", "nama": "Solaria Grand Indonesia", "query": "x",
+                 "url": f"http://127.0.0.1:{server.server_port}/maps/place/x"}
+        hasil = sm.ambil_restoran(page, baris, aturan)
+        page.close()
+    finally:
+        server.shutdown()
+    assert hasil["status"] == "tempat_tidak_cocok" and hasil["data"] == []
+    assert hasil["info"]["nama"] == "Leko Grand Indonesia"
+    assert hasil["info"]["jumlah_ulasan_teks"] == "(1.234)"
+
+
+def test_tulis_hasil_tidak_mencampur_tempat_dan_tidak_menimpa_saat_gagal(tmp_path: Path) -> None:
+    sm = _modul()
+    sm.RAW_DIR = tmp_path
+    aturan = {"sampai_tahun": 2021, "maks_kartu": 3000}
+    lama = [{"review_id": f"x{i}", "nama_tempat_maps": "Leko Grand Indonesia", "teks": "a"} for i in range(3)]
+    (tmp_path / "r03_hasil.jsonl").write_text("".join(json.dumps(b) + "\n" for b in lama), encoding="utf-8")
+
+    def kartu(i):
+        return {"review_id": f"y{i}", "tanggal_teks": "2 minggu lalu", "teks": "enak", "rating_label": "5 bintang"}
+
+    baru = {"status": "ok", "data": [kartu(i) for i in range(2)],
+            "info": {"nama": "Solaria Grand Indonesia"}, "stat": {"berhenti": "batas_tahun"}}
+    jalur = sm.tulis_hasil("r03", "Solaria Grand Indonesia", baru, aturan)
+    isi = [json.loads(b) for b in jalur.read_text(encoding="utf-8").splitlines()]
+    assert [b["review_id"] for b in isi] == ["y0", "y1"]
+
+    gagal = {"status": "tempat_tidak_cocok", "data": [], "info": {"nama": "Lain"}}
+    sm.tulis_hasil("r03", "Solaria Grand Indonesia", gagal, aturan)
+    assert len(jalur.read_text(encoding="utf-8").splitlines()) == 2
+    meta = json.loads(jalur.with_suffix(".meta.json").read_text(encoding="utf-8"))
+    assert meta["status"] == "tempat_tidak_cocok"
