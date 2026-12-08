@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from rra.config import Config  # noqa: E402
-from rra.io_layer.akuisisi import BERHENTI_BATAS_BAWAH, baca_meta  # noqa: E402
+from rra.io_layer.akuisisi import BERHENTI_BATAS_BAWAH, baca_meta, perlu_diulang  # noqa: E402
 from rra.io_layer.scope import (  # noqa: E402
     hitung_ulasan_dalam_rentang,
     load_active_restaurants,
@@ -62,7 +62,7 @@ def main() -> int:
 
     kandidat = load_active_restaurants(daftar)
     meta = baca_meta(root / "data" / "raw" / "maps")
-    belum = [r["kode"] for r in kandidat if r["kode"] not in jumlah]
+    belum = perlu_diulang(kandidat, jumlah, meta)
     terpilih = pilih_sampel(kandidat, jumlah, n=n,
                             maks_per_kategori=int(cfg.get("sampling.maks_per_kategori", 2)))
     kode_terpilih = {r["kode"] for r in terpilih}
@@ -80,12 +80,13 @@ def main() -> int:
               f"tersedia {tersedia:>6s}  target {target}")
     print(f"Target total: {total}")
     if belum:
-        print(f"\nBelum di-scrape ({len(belum)} kandidat aktif): {', '.join(belum)}. "
-              "Urutan purposive belum final.", file=sys.stderr)
+        print(f"\nPengambilan belum sah untuk {len(belum)} kandidat aktif: "
+              + ", ".join(f"{k} ({a})" for k, a in belum) + ". Urutan purposive belum final.",
+              file=sys.stderr)
 
     if args.tulis and belum and not args.paksa:
-        print("Sampel TIDAK ditulis: scrape dulu semua kandidat aktif "
-              "(atau pakai --paksa bila memang disengaja).", file=sys.stderr)
+        print("Sampel TIDAK ditulis: ulangi scraping kandidat di atas sampai berstatus ok "
+              "atau batas_pengaman (atau pakai --paksa bila memang disengaja).", file=sys.stderr)
         return 3
     if args.tulis:
         with daftar.open(encoding="utf-8", newline="") as handle:

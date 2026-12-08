@@ -23,6 +23,7 @@ from rra.io_layer.akuisisi import (
     ke_kontrak,
     kecocokan_nama,
     lewat_batas_tahun,
+    perlu_diulang,
     rekap,
     tabel_markdown,
     tandai,
@@ -228,3 +229,11 @@ def test_habis_tanpa_total_adalah_batas_bawah(tmp_path: Path) -> None:
     bertanda = tandai(baca_jsonl(tmp_path), RENTANG)
     ringkas = rekap([{"kode": "r01", "nama": "A"}], bertanda, [], 625, (), baca_meta(tmp_path))
     assert ringkas[0]["tersedia_batas_bawah"]
+
+
+def test_perlu_diulang_membaca_status_meta() -> None:
+    kandidat = [{"kode": k} for k in ("r01", "r02", "r03", "r04", "r05")]
+    meta = {"r01": {"status": "ok"}, "r02": {"status": "batas_pengaman"},
+            "r03": {"status": "tempat_tidak_cocok"}}
+    assert perlu_diulang(kandidat, {"r01", "r02", "r04"}, meta) == \
+        [("r03", "tempat_tidak_cocok"), ("r05", "belum_di_scrape")]

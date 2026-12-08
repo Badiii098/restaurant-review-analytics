@@ -38,6 +38,7 @@ from rra.io_layer.akuisisi import (  # noqa: E402
     baca_meta,
     batasi,
     ke_kontrak,
+    perlu_diulang,
     rekap,
     tabel_markdown,
     tandai,
@@ -79,23 +80,26 @@ def main() -> int:
 
     _tulis_csv(root / "data" / "processed" / "scraping" / "ulasan_bertanda.csv", bertanda,
                ["review_id", "kode", "rating", "date", "text", *TANDA, "sah"])
-    ringkas = rekap(kandidat, bertanda, dipakai, batas, sampel, baca_meta(maps))
+    meta = baca_meta(maps)
+    ringkas = rekap(kandidat, bertanda, dipakai, batas, sampel, meta)
     _tulis_csv(root / "reports" / "rekap_restoran.csv", ringkas, list(ringkas[0]) if ringkas else ["kode"])
 
     print(f"Ulasan mentah {len(mentah)} · sah {sum(r['sah'] for r in bertanda)} · rentang "
           f"{rentang[0]}–{rentang[1]} · batas {batas}")
     print(f"{'kode':5} {'restoran':34} {'mentah':>6} {'tnp teks':>8} {'duplikat':>8} "
-          f"{'luar':>5} {'tersedia':>9} {'target':>6} {'berhenti':14} sampel")
+          f"{'luar':>5} {'tersedia':>9} {'target':>6} {'berhenti':22} sampel")
     for r in ringkas:
         tersedia = ("≥" if r["tersedia_batas_bawah"] else "") + str(r["tersedia"])
         print(f"{r['kode']:5} {r['nama'][:34]:34} {r['mentah']:6} {r['tanpa_teks']:8} "
               f"{r['duplikat']:8} {r['luar_rentang']:5} {tersedia:>9} {r['target']:6} "
-              f"{r['berhenti'] or '-':14} {'ya' if r['sampel'] else ''}")
+              f"{r['berhenti'] or '-':22} {'ya' if r['sampel'] else ''}")
     if any(r["tersedia_batas_bawah"] for r in ringkas):
-        print("≥ = berhenti karena batas pengaman; ulasan dalam rentang mungkin lebih banyak.")
-    belum = [r["kode"] for r in ringkas if not r["mentah"]]
-    if belum:
-        print(f"Belum di-scrape: {', '.join(belum)}")
+        print("≥ = batas bawah (batas pengaman, macet, total Google tak terbaca, atau urutan gagal); "
+              "ulasan dalam rentang mungkin lebih banyak.")
+    ulang = perlu_diulang(kandidat, {r["kode"] for r in mentah}, meta)
+    if ulang:
+        print(f"Perlu diulang sebelum tahap 2 ({len(ulang)}): "
+              + ", ".join(f"{k} ({a})" for k, a in ulang))
 
     if not sampel:
         print("\nSampel belum ditetapkan, jadi reviews.csv belum ditulis. Jalankan:\n"

@@ -194,3 +194,13 @@ def test_pilih_restoran_menolak_menulis_bila_kandidat_belum_di_scrape(tmp_path: 
     assert "sampel" not in daftar.read_text(encoding="utf-8").splitlines()[0]
     assert subprocess.run([*perintah, "--paksa"], capture_output=True, text=True).returncode == 0
     assert len(load_sample(daftar)) == 8
+
+    # data r09 ada tetapi pengambilannya macet: tetap ditolak sampai diulang
+    daftar.write_text("\n".join(baris) + "\n", encoding="utf-8")
+    (maps / "r09_hasil.jsonl").write_text(
+        json.dumps({"review_id": "r9", "teks": "enak", "tanggal": "2024-01-01"}) + "\n", encoding="utf-8")
+    (maps / "r09_hasil.meta.json").write_text(json.dumps({"kode": "r09", "status": "macet"}), encoding="utf-8")
+    proses = subprocess.run(perintah, capture_output=True, text=True)
+    assert proses.returncode == 3 and "r09 (macet)" in proses.stderr
+    (maps / "r09_hasil.meta.json").write_text(json.dumps({"kode": "r09", "status": "ok"}), encoding="utf-8")
+    assert subprocess.run(perintah, capture_output=True, text=True).returncode == 0

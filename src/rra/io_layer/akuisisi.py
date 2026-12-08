@@ -171,6 +171,26 @@ def _batas_bawah(meta: Mapping[str, Any]) -> bool:
     return meta.get("berhenti") in BERHENTI_BATAS_BAWAH or meta.get("status") == "tidak_terurut"
 
 
+def perlu_diulang(kandidat: Iterable[Mapping[str, str]], ada_data: Iterable[str],
+                  meta: Mapping[str, Mapping[str, Any]]) -> list[tuple[str, str]]:
+    """Kandidat aktif yang pengambilannya belum sah untuk tahap 2: (kode, alasan).
+
+    Sah = status meta di :data:`STATUS_SAH`. Data tanpa meta (impor lama) diterima;
+    tanpa data dan tanpa meta berarti belum di-scrape.
+    """
+    ada = set(ada_data)
+    hasil = []
+    for row in kandidat:
+        kode = row["kode"]
+        status = (meta.get(kode) or {}).get("status")
+        if status is None:
+            if kode not in ada:
+                hasil.append((kode, "belum_di_scrape"))
+        elif status not in STATUS_SAH:
+            hasil.append((kode, str(status)))
+    return hasil
+
+
 def baca_meta(maps_dir: Path) -> dict[str, dict[str, Any]]:
     """Isi ``<kode>_hasil.meta.json`` per kode (alasan berhenti, jumlah kartu, aturan)."""
     folder = Path(maps_dir)
@@ -247,7 +267,8 @@ def rekap(kandidat: Sequence[Mapping[str, str]], bertanda: Sequence[Mapping[str,
             **{t: sum(1 for r in data if r[t]) for t in TANDA},
             "tersedia": tersedia, "target": min(tersedia, int(batas)),
             "dipakai": int(n_dipakai.get(kode, 0)), "sampel": kode in sampel,
-            "berhenti": str(meta.get(kode, {}).get("berhenti") or ""),
+            "status": str(meta.get(kode, {}).get("status") or ""),
+            "berhenti": str(meta.get(kode, {}).get("berhenti") or meta.get(kode, {}).get("status") or ""),
             "tersedia_batas_bawah": _batas_bawah(meta.get(kode, {})),
         })
     return hasil
