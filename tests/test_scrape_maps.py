@@ -229,3 +229,47 @@ def test_tulis_hasil_tidak_mencampur_tempat_dan_tidak_menimpa_saat_gagal(tmp_pat
     assert len(jalur.read_text(encoding="utf-8").splitlines()) == 2
     meta = json.loads(jalur.with_suffix(".meta.json").read_text(encoding="utf-8"))
     assert meta["status"] == "tempat_tidak_cocok"
+
+
+def _resolve():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts" / "scraping"))
+    spec = importlib.util.spec_from_file_location(
+        "resolve_tempat_uji", ROOT / "scripts" / "scraping" / "resolve_tempat.py")
+    modul = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modul)
+    return modul
+
+
+def test_status_resolusi_ok_hanya_untuk_tempat_tunggal_yang_mirip() -> None:
+    rt = _resolve()
+    assert rt.status_resolusi(0.95, "https://www.google.com/maps/place/Bakmi+GM/data=x") == "OK"
+    assert rt.status_resolusi(0.95, "https://www.google.com/maps/search/Bakmi%20GM") == "CEK"
+    assert rt.status_resolusi(0.79, "https://www.google.com/maps/place/Leko/data=x") == "CEK"
+    assert rt.status_resolusi(0.40, "https://www.google.com/maps/place/Lain/data=x") == "GAGAL"
+
+
+def test_terapkan_hanya_baris_ok_tanpa_menimpa_url_manual(tmp_path: Path) -> None:
+    import csv
+
+    rt = _resolve()
+    rt.CONFIG = tmp_path / "restaurants.csv"
+    rt.CONFIG.write_text(
+        "kode,nama,query,kota,kategori,target_ulasan,url,aktif\n"
+        "r02,Bakmi GM Plaza Senayan,q,Jakarta,Mie,280,,1\n"
+        "r03,Solaria Grand Indonesia,q,Jakarta,Keluarga,280,,1\n"
+        "r07,Sushi Tei Plaza Senayan,q,Jakarta,Jepang,280,https://www.google.com/maps/place/manual,1\n",
+        encoding="utf-8")
+    baris = list(csv.DictReader(rt.CONFIG.open(encoding="utf-8")))
+    keluaran = [
+        {"kode": "r02", "status": "OK", "url": "https://www.google.com/maps/place/bakmi", "nama_maps": "Bakmi GM - Plaza Senayan"},
+        {"kode": "r03", "status": "CEK", "url": "https://www.google.com/maps/place/leko", "nama_maps": "Leko Grand Indonesia"},
+        {"kode": "r07", "status": "OK", "url": "https://www.google.com/maps/place/otomatis", "nama_maps": "Sushi Tei"},
+    ]
+    assert rt.terapkan(baris, keluaran) == 1
+    hasil = {r["kode"]: r for r in csv.DictReader(rt.CONFIG.open(encoding="utf-8"))}
+    assert list(hasil["r02"])[:8] == ["kode", "nama", "query", "kota", "kategori", "target_ulasan", "url", "nama_maps"]
+    assert hasil["r02"]["url"].endswith("/bakmi") and hasil["r02"]["nama_maps"] == "Bakmi GM - Plaza Senayan"
+    assert hasil["r03"]["url"] == "" and hasil["r03"]["nama_maps"] == ""
+    assert hasil["r07"]["url"].endswith("/manual")              # verifikasi manual tidak ditimpa
+    assert hasil["r07"]["aktif"] == "1"
