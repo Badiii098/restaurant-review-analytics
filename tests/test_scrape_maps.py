@@ -273,3 +273,68 @@ def test_terapkan_hanya_baris_ok_tanpa_menimpa_url_manual(tmp_path: Path) -> Non
     assert hasil["r03"]["url"] == "" and hasil["r03"]["nama_maps"] == ""
     assert hasil["r07"]["url"].endswith("/manual")              # verifikasi manual tidak ditimpa
     assert hasil["r07"]["aktif"] == "1"
+
+
+@pytest.fixture
+def situs():
+    """Server HTTP lokal: path -> HTML; dipakai untuk halaman akun dan halaman tempat tiruan."""
+    import http.server
+    import threading
+
+    halaman: dict[str, str] = {}
+
+    class Penangan(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            isi = halaman.get(self.path.split("?")[0], "<html><body><h1>Hasil</h1></body></html>")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(isi.encode())
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Penangan)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield halaman, f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+
+
+AKUN = "<html><body><h1>Pilih akun</h1><div>Lanjutkan ke Google Maps</div></body></html>"
+
+
+def test_halaman_pilih_akun_dikenali_dan_menghentikan_restoran(browser, situs) -> None:
+    halaman, dasar = situs
+    halaman["/akun"] = AKUN
+    halaman["/maps/place/x"] = ('<html><body><h1>Sushi Tei Plaza Senayan</h1>'
+                                '<div role="tab">Ulasan</div></body></html>')
+    sm = _modul()
+    page = browser.new_page()
+    page.goto(dasar + "/akun")
+    assert sm.di_halaman_akun(page)
+    page.goto(dasar + "/maps/place/x")
+    assert not sm.di_halaman_akun(page)
+
+    aturan = {"sampai_tahun": 2021, "maks_kartu": 3000, "max_scroll": 10}
+    baris = {"kode": "r09", "nama": "HokBen Kelapa Gading", "query": "x", "url": dasar + "/akun"}
+    hasil = sm.ambil_restoran(page, baris, aturan)
+    page.close()
+    assert hasil["status"] == "perlu_login" and hasil["data"] == []
+
+
+def test_resolve_berhenti_di_halaman_akun_dan_menyimpan_catatan(browser, situs, tmp_path: Path) -> None:
+    import csv
+
+    halaman, dasar = situs
+    halaman["/akun"] = AKUN
+    rt = _resolve()
+    page = browser.new_page()
+    with pytest.raises(rt.HalamanAkun):
+        rt._buka(page, dasar + "/akun")
+    page.close()
+
+    rt.HASIL = tmp_path / "resolusi_tempat.csv"
+    rt.simpan_hasil([{"kode": "r04", "nama_config": "A", "status": "GAGAL", "catatan": "TimeoutError: x"}])
+    rt.simpan_hasil([{"kode": "r09", "nama_config": "B", "status": "OK", "url": "u"}])
+    isi = {r["kode"]: r for r in csv.DictReader(rt.HASIL.open(encoding="utf-8"))}
+    assert set(isi) == {"r04", "r09"} and isi["r04"]["catatan"].startswith("TimeoutError")

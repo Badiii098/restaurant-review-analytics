@@ -43,6 +43,7 @@ Keluaran
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import json
 import random
@@ -413,6 +414,35 @@ def buka_browser(pw, args):
 
 
 COOKIE_LOGIN = {"SID", "SAPISID", "__Secure-1PSID", "__Secure-3PSID"}
+MAPS_URL = "https://www.google.com/maps?hl=id&gl=ID"
+
+#: Halaman akun Google (mis. "Pilih akun") yang menggantikan Maps saat sesi minta dipilih ulang.
+JS_HALAMAN_AKUN = """
+() => /^(pilih akun|choose an account|login|masuk|sign in)$/i
+        .test(((document.querySelector('h1') || {}).innerText || '').trim())
+"""
+
+
+def di_halaman_akun(page) -> bool:
+    """Benar bila halaman yang tampil adalah halaman akun Google, bukan Maps.
+
+    Cookie login bisa tetap ada sementara Google meminta "Pilih akun"; tanpa
+    pemeriksaan ini scraper menghabiskan restoran berikutnya dengan 0 ulasan.
+    """
+    try:
+        if "accounts.google.com" in (page.url or ""):
+            return True
+        return bool(page.evaluate(JS_HALAMAN_AKUN))
+    except Exception:
+        return False
+
+
+def buka_maps_cek_akun(page) -> bool:
+    """Buka beranda Maps; benar bila Maps tampil normal (bukan halaman akun)."""
+    with contextlib.suppress(PWTimeout):
+        page.goto(MAPS_URL, wait_until="domcontentloaded", timeout=45000)
+    page.wait_for_timeout(2500)
+    return not di_halaman_akun(page)
 
 
 def sudah_login(ctx, page=None) -> bool:
@@ -629,6 +659,8 @@ def ambil_restoran(page, row: dict, aturan: dict, simpan_antara=None) -> dict:
     page.wait_for_timeout(random.randint(2600, 3600))
 
     for percobaan in range(1, 4):
+        if di_halaman_akun(page):
+            break
         status = page.evaluate(JS_STATUS_HALAMAN) or {}
         judul = (status.get("h1") or "").strip().lower()
         di_daftar = bool(status.get("hasil")) or judul in {"hasil", "results"}
@@ -649,6 +681,10 @@ def ambil_restoran(page, row: dict, aturan: dict, simpan_antara=None) -> dict:
         page.reload(wait_until="domcontentloaded", timeout=60000)
         page.wait_for_timeout(3200)
 
+    if di_halaman_akun(page):
+        print("      Google menampilkan halaman akun (\"Pilih akun\"), bukan Maps", flush=True)
+        return {"kode": kode, "status": "perlu_login", "jumlah": 0, "data": [],
+                "info": {"nama": None, "halaman": "akun", "url": page.url}}
     info = page.evaluate(JS_INFO_TEMPAT) or {}
     if not info.get("nama"):
         try:
@@ -878,16 +914,25 @@ def main() -> int:
                 ok = False
             if ok:
                 try:
-                    page.goto("https://www.google.com/maps?hl=id&gl=ID",
-                              wait_until="domcontentloaded", timeout=45000)
-                    page.wait_for_timeout(2500)
-                except Exception:
-                    pass
-                print("Login terdeteksi. Sesi tersimpan pada profil "
+                    if not buka_maps_cek_akun(page):
+                        print(">>> Google meminta PILIH AKUN: klik akun Anda di jendela itu.",
+                              flush=True)
+                        ok = False
+                        while time.time() < batas + 120:
+                            page.wait_for_timeout(2500)
+                            if not di_halaman_akun(page) and buka_maps_cek_akun(page):
+                                ok = True
+                                break
+                except Exception as exc:
+                    print(f"Jendela ditutup sebelum akun dipilih ({type(exc).__name__}).",
+                          flush=True)
+                    ok = False
+            if ok:
+                print("Login terdeteksi dan Google Maps terbuka normal. Sesi tersimpan pada profil "
                       f"{Path(args.profile).name}/", flush=True)
             else:
-                print("Login belum terdeteksi (timeout). Jalankan --login lagi.",
-                      flush=True)
+                print("Login belum selesai (belum login atau akun belum dipilih). "
+                      "Jalankan --login lagi.", flush=True)
             try:
                 ctx.close()
             except Exception:
@@ -897,6 +942,13 @@ def main() -> int:
         if not sudah_login(ctx, page):
             print("PERINGATAN: sesi belum login — Google membatasi 10 ulasan per tempat.",
                   flush=True)
+        if not buka_maps_cek_akun(page):
+            print("\nGoogle menampilkan halaman akun (\"Pilih akun\"), bukan Maps.\n"
+                  "Jalankan `--login`, pilih akun sampai Maps terbuka, lalu ulangi run ini.",
+                  flush=True)
+            ringkasan["status"] = "butuh_login"
+            kode_keluar = 3
+            rows = []
 
         for i, row in enumerate(rows, 1):
             print(f"\n({i}/{len(rows)}) {row['kode']} — {row['nama']}", flush=True)
@@ -946,9 +998,9 @@ def main() -> int:
             if hasil["status"] == "perlu_login":
                 kode_keluar = 3
                 ringkasan["status"] = "butuh_login"
-                print("\nDinding login terdeteksi: Google hanya memberi 10 ulasan untuk "
-                      "pengunjung anonim.\nJalankan `--login` sekali, lalu ulangi run ini.",
-                      flush=True)
+                print("\nSesi perlu login: Google menampilkan dinding login atau \"Pilih akun\".\n"
+                      "Jalankan `--login` (pilih akun sampai Maps terbuka), lalu ulangi run ini "
+                      "untuk restoran yang belum selesai.", flush=True)
                 break
             if i < len(rows):
                 jitter(args.jeda, args.jeda + 3)

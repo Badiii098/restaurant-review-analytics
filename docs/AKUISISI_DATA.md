@@ -124,7 +124,7 @@ Status tanpa ulasan:
 | `url_belum_diverifikasi` | kolom `url` kosong | jalankan bagian 4.1 |
 | `tempat_tidak_cocok` | judul tempat di Maps tidak cocok dengan `nama_maps`/`nama` | periksa URL |
 | `tab_ulasan_gagal`, `kosong`, `error:…` | halaman atau daftar ulasan tidak terbuka | ulangi dengan `--only` |
-| `perlu_login` | sesi belum login | `--login` lalu ulangi |
+| `perlu_login` | sesi belum login, atau Google menampilkan "Pilih akun" alih-alih Maps; run berhenti agar restoran berikutnya tidak terbuang | `--login`, pilih akun sampai Maps terbuka, lalu ulangi restoran yang belum selesai |
 
 Daftar yang macet di bawah 50 kartu dimuat ulang dan diulang sekali secara otomatis.
 Run yang gagal (0 kartu) tidak menimpa hasil sebelumnya, dan ulasan dari tempat lain
