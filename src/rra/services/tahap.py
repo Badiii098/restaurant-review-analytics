@@ -341,10 +341,21 @@ def pakar(cfg: Config) -> dict:
 def hipotesis(cfg: Config) -> dict:
     from rra.analysis.hypotheses import uji_h1, uji_h2, uji_h3  # noqa: PLC0415
 
+    from rra.iterations import muat_iterasi  # noqa: PLC0415
+
     katalog = _katalog(cfg)
     junit = _junit(cfg)
-    benchmark = _json(_laporan(cfg) / "benchmark.json")
-    pakar_laporan = _json(_laporan(cfg) / "uji_pakar.json")
-    return {"status": SELESAI, "hipotesis": [uji_h1(katalog, junit),
-                                              uji_h2(benchmark, junit, katalog),
-                                              uji_h3(pakar_laporan)]}
+    laporan = _laporan(cfg)
+    benchmark = _json(laporan / "benchmark.json")
+    pakar_laporan = _json(laporan / "uji_pakar.json")
+    kappa = _json(laporan / "kappa.json") or {}
+    daftar = muat_iterasi(laporan / "iterasi")
+    ringkasan = daftar[-1].get("ringkasan", {}) if daftar else {}
+    prasyarat = {"kappa": kappa.get("kappa"),
+                 "aspek_macro_f1": ringkasan.get("aspect_macro_f1_mean"),
+                 "sentimen_macro_f1": ringkasan.get("sentiment_macro_f1_mean")}
+    return {"status": SELESAI, "hipotesis": [
+        uji_h1(katalog, junit),
+        uji_h2(benchmark, junit, katalog, _json(laporan / "coverage.json"),
+               _json(laporan / "mutation.json")),
+        *uji_h3(pakar_laporan, prasyarat)]}

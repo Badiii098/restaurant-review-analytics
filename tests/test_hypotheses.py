@@ -26,6 +26,11 @@ JUNIT = """<?xml version="1.0"?><testsuites><testsuite name="pytest" tests="4">
 </testsuite></testsuites>"""
 
 
+CAKUPAN = {"per_lapis": {"L1": 90.0, "L2": 90.0, "L3": 85.0, "L4": 90.0, "5a": 95.0}}
+MUTASI = {"skor": 75.0, "terbunuh": 75, "total": 100, "ekuivalen": 0}
+LULUS = {"per_kasus": {"U-01": "lulus"}}
+
+
 def _benchmark(detik: list[float], n_ulasan: int = 1000) -> dict:
     return {"summary": {"n_ulasan": n_ulasan},
             "perulangan": [{"ulangan": i + 1, "total_dinding": d} for i, d in enumerate(detik)]}
@@ -53,20 +58,48 @@ def test_h1_tidak_tolak_bila_kontrak_gagal() -> None:
     assert uji_h1(KATALOG, {"per_kasus": {"U-01": "gagal"}})["tolak_h0"] is False
 
 
-def test_h2_tolak_h0_bila_cepat_dan_uji_kritis_lulus() -> None:
-    hasil = uji_h2(_benchmark([10.0, 11.0, 9.5, 10.2, 10.4]), {"per_kasus": {"U-01": "lulus"}}, KATALOG)
+def test_h2_tolak_h0_bila_semua_ambang_terpenuhi() -> None:
+    hasil = uji_h2(_benchmark([10.0, 11.0, 9.5, 10.2, 10.4]), LULUS, KATALOG, CAKUPAN, MUTASI)
     assert hasil["tolak_h0"] is True
     assert hasil["statistik"]["rata_rata_detik_per_1000"] == pytest.approx(10.22)
-    assert hasil["p"] < 0.05
+    assert hasil["statistik"]["maks_detik_per_1000"] == pytest.approx(11.0)
+    assert hasil["p"] is None
+
+
+def test_h2_tanpa_uji_t_maksimum_melebihi_60_tidak_tolak() -> None:
+    hasil = uji_h2(_benchmark([50.0, 45.0, 47.0, 47.0, 61.0]), LULUS, KATALOG, CAKUPAN, MUTASI)
+    assert hasil["statistik"]["rata_rata_detik_per_1000"] == pytest.approx(50.0)
+    assert hasil["tolak_h0"] is False
+    assert hasil["p"] is None
+
+
+def test_h2_cakupan_satu_lapis_79_tidak_tolak() -> None:
+    cakupan = {"per_lapis": {**CAKUPAN["per_lapis"], "L3": 79.0}}
+    hasil = uji_h2(_benchmark([10.0] * 5), LULUS, KATALOG, cakupan, MUTASI)
+    assert hasil["tolak_h0"] is False
+    assert hasil["statistik"]["lapis_di_bawah_ambang"] == ["L3"]
+
+
+def test_h2_mutasi_69_tidak_tolak() -> None:
+    hasil = uji_h2(_benchmark([10.0] * 5), LULUS, KATALOG, CAKUPAN, {**MUTASI, "skor": 69.0})
+    assert hasil["tolak_h0"] is False
+    assert hasil["statistik"]["skor_mutasi"] == pytest.approx(69.0)
+
+
+def test_h2_tanpa_cakupan_belum_tersedia() -> None:
+    hasil = uji_h2(_benchmark([10.0] * 5), LULUS, KATALOG, None, MUTASI)
+    assert hasil["status"] == "belum_tersedia" and hasil["tolak_h0"] is None
+    assert "ukur_cakupan" in hasil["langkah"]
 
 
 def test_h2_dinormalisasi_per_seribu_ulasan() -> None:
-    hasil = uji_h2(_benchmark([5.0, 5.0, 5.1, 4.9, 5.0], n_ulasan=2000), {"per_kasus": {"U-01": "lulus"}}, KATALOG)
+    hasil = uji_h2(_benchmark([5.0, 5.0, 5.1, 4.9, 5.0], n_ulasan=2000), LULUS, KATALOG, CAKUPAN, MUTASI)
     assert hasil["statistik"]["rata_rata_detik_per_1000"] == pytest.approx(2.5)
 
 
 def test_h2_tidak_tolak_bila_satu_uji_kritis_gagal() -> None:
-    hasil = uji_h2(_benchmark([10.0, 11.0, 9.5, 10.2, 10.4]), {"per_kasus": {"U-01": "gagal"}}, KATALOG)
+    hasil = uji_h2(_benchmark([10.0, 11.0, 9.5, 10.2, 10.4]), {"per_kasus": {"U-01": "gagal"}}, KATALOG,
+                   CAKUPAN, MUTASI)
     assert hasil["tolak_h0"] is False
     assert hasil["statistik"]["kasus_kritis_gagal"] == ["U-01"]
 
@@ -75,25 +108,50 @@ def test_h3_tolak_h0_dengan_delapan_restoran() -> None:
     rho = [1, 0.9, 0.9, 0.8, 1, 0.9, 0.7, 0.9]
     laporan = {"rho_per_restoran": {f"r{i}": r for i, r in enumerate(rho)},
                "kesesuaian_peringkat_1": 0.75}
-    hasil = uji_h3(laporan)
-    assert hasil["tolak_h0"] is True and hasil["statistik"]["n"] == 8
+    utama = uji_h3(laporan)[0]
+    assert utama["jenis"] == "utama"
+    assert utama["tolak_h0"] is True and utama["statistik"]["n"] == 8
+    assert utama["p"] == pytest.approx(0.00390625)
+
+
+def test_h3_mengembalikan_utama_dan_pembanding() -> None:
+    rho = {f"r{i}": 0.9 for i in range(8)}
+    laporan = {"rho_per_restoran": rho, "rho_volume_per_restoran": {k: 0.1 for k in rho},
+               "kesesuaian_peringkat_1": 1.0}
+    utama, pembanding = uji_h3(laporan)
+    assert pembanding["jenis"] == "pembanding" and pembanding["rm"] == 3
+    assert pembanding["tolak_h0"] is True
+    assert pembanding["statistik"]["s"] == 8
+
+
+def test_h3_pembanding_belum_tersedia_tanpa_urutan_volume() -> None:
+    laporan = {"rho_per_restoran": {f"r{i}": 0.9 for i in range(8)}}
+    assert uji_h3(laporan)[1]["status"] == "belum_tersedia"
+
+
+def test_h3_prasyarat_tidak_terpenuhi_dicatat() -> None:
+    laporan = {"rho_per_restoran": {f"r{i}": 0.9 for i in range(8)}}
+    prasyarat = {"kappa": 0.55, "aspek_macro_f1": 0.8, "sentimen_macro_f1": 0.75}
+    utama = uji_h3(laporan, prasyarat)[0]
+    assert "prasyarat" in utama["catatan"] and "κ" in utama["catatan"]
+    assert uji_h3(laporan, {"kappa": 0.7, "aspek_macro_f1": 0.8, "sentimen_macro_f1": 0.75})[0]["catatan"] is None
 
 
 @pytest.mark.parametrize("fungsi", ["h1", "h2", "h3"])
 def test_tanpa_bukti_belum_tersedia(fungsi: str) -> None:
     hasil = {"h1": lambda: uji_h1(KATALOG, None), "h2": lambda: uji_h2(None, None, KATALOG),
-             "h3": lambda: uji_h3(None)}[fungsi]()
+             "h3": lambda: uji_h3(None)[0]}[fungsi]()
     assert hasil["status"] == "belum_tersedia" and hasil["tolak_h0"] is None
     assert hasil["langkah"]
 
 
 def test_h2_kurang_dari_lima_ulangan_belum_tersedia() -> None:
-    hasil = uji_h2(_benchmark([59.0]), {"per_kasus": {"U-01": "lulus"}}, KATALOG)
+    hasil = uji_h2(_benchmark([59.0]), LULUS, KATALOG, CAKUPAN, MUTASI)
     assert hasil["status"] == "belum_tersedia" and hasil["tolak_h0"] is None
 
 
 def test_h2_melaporkan_simpangan_baku() -> None:
-    hasil = uji_h2(_benchmark([10.0, 11.0, 9.5, 10.2, 10.4]), {"per_kasus": {"U-01": "lulus"}}, KATALOG)
+    hasil = uji_h2(_benchmark([10.0, 11.0, 9.5, 10.2, 10.4]), LULUS, KATALOG, CAKUPAN, MUTASI)
     assert hasil["statistik"]["sd_detik_per_1000"] == pytest.approx(0.5495, abs=1e-4)
 
 
@@ -103,5 +161,5 @@ def test_h1_tidak_tolak_bila_uji_keterlacakan_gagal() -> None:
 
 
 def test_langkah_tanpa_sintaks_khusus_bash() -> None:
-    for h in (uji_h1(KATALOG, None), uji_h2(None, None, KATALOG), uji_h3(None)):
+    for h in (uji_h1(KATALOG, None), uji_h2(None, None, KATALOG), *uji_h3(None)):
         assert "PYTHONPATH=" not in h["langkah"] and "&&" not in h["langkah"]

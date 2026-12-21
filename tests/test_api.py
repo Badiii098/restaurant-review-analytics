@@ -100,7 +100,8 @@ def test_openapi_memuat_skema_kontrak(klien: TestClient) -> None:
 
 def test_hipotesis_tiga_rm(klien: TestClient) -> None:
     isi = klien.get("/api/v1/hipotesis").json()
-    assert [h["rm"] for h in isi["hipotesis"]] == [1, 2, 3]
+    assert [h["rm"] for h in isi["hipotesis"]] == [1, 2, 3, 3]
+    assert [h.get("jenis") for h in isi["hipotesis"][2:]] == ["utama", "pembanding"]
 
 
 def test_data_menandai_sampel_belum_ditetapkan(klien: TestClient) -> None:

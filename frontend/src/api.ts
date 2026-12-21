@@ -70,6 +70,8 @@ export interface Pakar extends Belum {
 export interface Hipotesis extends Belum {
   rm: number; h0: string; h1: string; rekomendasi: string; p: number | null;
   statistik: Record<string, unknown> | null; tolak_h0: boolean | null;
+  /** RM3 punya dua uji: "utama" (median ρ) dan "pembanding" (komposit vs volume saja). */
+  jenis?: "utama" | "pembanding"; catatan?: string | null;
 }
 export interface DaftarHipotesis extends Belum { hipotesis: Hipotesis[] }
 export interface RestoranPrioritas {
