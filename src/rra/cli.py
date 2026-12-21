@@ -272,7 +272,7 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
     from rra.models.registry import build_model  # noqa: PLC0415
     from rra.pipeline import PERINGATAN_PILOT, Pipeline, sumber_label  # noqa: PLC0415
 
-    folds = args.folds if args.folds is not None else int(cfg.get("evaluation.folds", 10))
+    folds = args.folds if args.folds is not None else int(cfg.get("evaluation.folds", 5))
     pipeline = Pipeline(cfg)
     reviews = pipeline.load_reviews()
     cleaned = pipeline.clean(reviews)
@@ -280,6 +280,8 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
     lookup = {item.review_id: item.text_clean for item in cleaned}
     texts, aspects, sentiments, clauses = pipeline.training_arrays(
         examples, lookup, {item.review_id: item.clauses for item in cleaned})
+    restoran = {item.review_id: item.restaurant or "" for item in cleaned}
+    groups = [restoran[e.review_id] for e in examples if lookup.get(e.review_id)]
     sumber = sumber_label(cfg)
     print(f"Sampel berlabel: {len(texts)} · lipatan: {folds} · sumber label: {sumber}")
     if sumber == "pilot":
@@ -303,7 +305,8 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
             return build_model(local)
 
         report = cross_validate(build, texts, aspects, sentiments, folds=folds,
-                                seed=int(cfg.get("project.seed", 42)), clauses=clauses)
+                                seed=int(cfg.get("project.seed", 42)), clauses=clauses,
+                                groups=groups)
         report["sumber_label"] = sumber
         report["n_label"] = len(texts)
         results[name] = report

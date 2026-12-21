@@ -175,3 +175,18 @@ def test_training_arrays_menyertakan_klausa() -> None:
         {"a": ("makanan enak",), "b": ("harga mahal",)})
     assert texts == ["makanan enak", "harga mahal"]
     assert clauses == [["makanan enak"], ["harga mahal"]]
+
+
+def test_ulasan_berlabel_memakai_label_anotasi(output) -> None:
+    cfg, result = output
+    label = {c.review_id: c for c in Pipeline(cfg).load_labels() if c.aspects}
+    prediksi = {p.review_id: p for p in result.predictions}
+    dicek = 0
+    for rid, contoh in label.items():
+        if rid not in prediksi:
+            continue
+        pasangan = {(i.aspect, i.sentiment) for i in prediksi[rid].items}
+        assert pasangan == {(a, contoh.sentiments.get(a, "netral")) for a in contoh.aspects}, rid
+        dicek += 1
+    assert dicek > 0
+    assert result.n_label_dipakai == dicek

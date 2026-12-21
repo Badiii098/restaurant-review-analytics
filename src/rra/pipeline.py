@@ -16,7 +16,7 @@ from typing import Any, Sequence
 import pandas as pd
 
 from rra.config import Config
-from rra.contracts import CleanReview, Prediction, RawReview, TrainingExample
+from rra.contracts import AspectSentiment, CleanReview, Prediction, RawReview, TrainingExample
 from rra.decision.module import DecisionModule, DecisionOutput
 from rra.io_layer.loader import ReviewLoader, describe_dataset, load_training_examples
 from rra.models.base import AspectSentimentModel
@@ -42,6 +42,8 @@ class PipelineOutput:
     model_info: dict[str, Any] = field(default_factory=dict)
     #: Jumlah ulasan berlabel yang benar-benar dipakai melatih model.
     n_labels: int = 0
+    #: Jumlah ulasan yang prediksinya diganti label anotasi sebelum modul keputusan.
+    n_label_dipakai: int = 0
 
 
 def sumber_label(cfg: Config) -> str:
@@ -137,6 +139,26 @@ class Pipeline:
             clauses.append(list(clause_lookup.get(example.review_id, ())))
         return texts, aspects, sentiments, clauses
 
+    @staticmethod
+    def label_menggantikan_prediksi(
+        predictions: Sequence[Prediction], examples: Sequence[TrainingExample]
+    ) -> tuple[list[Prediction], int]:
+        """Ganti prediksi ulasan berlabel dengan label anotasinya (keyakinan 1,0)."""
+        label = {e.review_id: e for e in examples if e.aspects}
+        hasil: list[Prediction] = []
+        diganti = 0
+        for prediction in predictions:
+            contoh = label.get(prediction.review_id)
+            if contoh is None:
+                hasil.append(prediction)
+                continue
+            hasil.append(Prediction(review_id=prediction.review_id, items=[
+                AspectSentiment(aspect=a, sentiment=contoh.sentiments.get(a, "netral"),
+                                confidence=1.0)
+                for a in contoh.aspects]))
+            diganti += 1
+        return hasil, diganti
+
     # ------------------------------------------------------------------ #
     # Alur penuh
     # ------------------------------------------------------------------ #
@@ -177,6 +199,10 @@ class Pipeline:
         )
         timings["05_klasifikasi"] = round(time.perf_counter() - t0, 4)
 
+        # Untuk ulasan berlabel, modul keputusan memakai label anotasi agar
+        # prediksi in-sample tidak dipakai (proposal subbab 2.13).
+        predictions, n_label_dipakai = self.label_menggantikan_prediksi(predictions, examples)
+
         t0 = time.perf_counter()
         decision = self.decision_module.run(
             reviews,
@@ -197,6 +223,7 @@ class Pipeline:
             clean_reviews=cleaned,
             data_quality=describe_dataset(reviews, label="data_ulasan"),
             n_labels=len(texts),
+            n_label_dipakai=n_label_dipakai,
             timings=timings,
             model_info=component.describe(),
         )

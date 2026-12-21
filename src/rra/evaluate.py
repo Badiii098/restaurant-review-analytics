@@ -7,6 +7,7 @@ dari satu sumber yang sama.
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
@@ -16,7 +17,7 @@ from sklearn.metrics import (
     hamming_loss,
     precision_recall_fscore_support,
 )
-from sklearn.model_selection import KFold
+from sklearn.model_selection import KFold, StratifiedKFold
 from sklearn.preprocessing import MultiLabelBinarizer
 
 from rra.contracts import ASPECTS, SENTIMENTS
@@ -161,16 +162,19 @@ def cross_validate(
     aspect_labels: Sequence[Sequence[str]],
     sentiment_labels: Sequence[Mapping[str, str]],
     *,
-    folds: int = 10,
+    folds: int = 5,
     seed: int = 42,
     clauses: Sequence[Sequence[str]] | None = None,
+    groups: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Jalankan validasi silang dan kembalikan rincian per lipatan.
 
     Pembagian lipatan menggunakan pengacakan dengan ``seed`` yang tetap
-    sehingga hasilnya dapat diulang persis. Karena tugas aspek bersifat
-    multi-label, penstratifikasian per kelas tidak dapat diterapkan
-    langsung; keterbatasan ini dicatat pada Bab IV.
+    sehingga hasilnya dapat diulang persis. Bila ``groups`` (restoran asal
+    tiap ulasan) diberikan, lipatan berstrata menurut restoran (proposal
+    subbab 2.13: lima lipatan, benih tetap). Karena tugas aspek bersifat
+    multi-label, penstratifikasian per kelas tidak diterapkan; sebaran kelas
+    setiap lipatan dilaporkan pada ``sebaran_kelas``.
 
     Rincian per lipatan dikembalikan utuh karena menjadi bahan bagi
     pengujian Hipotesis 1 (uji berpasangan antara dua algoritma).
@@ -179,10 +183,19 @@ def cross_validate(
     n_samples = len(texts)
     folds = max(2, min(int(folds), n_samples))
 
-    splitter = KFold(n_splits=folds, shuffle=True, random_state=int(seed))
+    if groups is not None:
+        # Lipatan berstrata menurut restoran (proposal subbab 2.13): setiap
+        # lipatan memuat ulasan dari setiap restoran sebanding porsinya.
+        groups = [str(g) for g in groups]
+        if len(groups) != n_samples:
+            raise ValueError("Jumlah label restoran dan teks tidak sama.")
+        splitter = StratifiedKFold(n_splits=folds, shuffle=True, random_state=int(seed))
+        splits = splitter.split(texts, groups)
+    else:
+        splits = KFold(n_splits=folds, shuffle=True, random_state=int(seed)).split(texts)
     per_fold: list[dict[str, Any]] = []
 
-    for fold_index, (train_index, test_index) in enumerate(splitter.split(texts), start=1):
+    for fold_index, (train_index, test_index) in enumerate(splits, start=1):
         model = build_fn()
         model.fit(
             [texts[i] for i in train_index],
@@ -207,6 +220,9 @@ def cross_validate(
                 "fold": fold_index,
                 "n_train": len(train_index),
                 "n_test": len(test_index),
+                "sebaran_kelas": dict(Counter(
+                    a for i in test_index for a in aspect_labels[i])),
+                "sebaran_restoran": dict(Counter(groups[i] for i in test_index)) if groups else {},
                 "aspect": aspect_scores,
                 "sentiment": sentiment_scores,
             }

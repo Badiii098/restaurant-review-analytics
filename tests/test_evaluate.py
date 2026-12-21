@@ -122,3 +122,25 @@ def test_cross_validate_menerima_klausa(small_labels) -> None:
     report = cross_validate(lambda: get_model_class("svm")(), texts, aspects, sentiments,
                             folds=4, clauses=clauses)
     assert len(report["per_fold"]) == 4
+
+
+def _tiga_restoran(small_labels):
+    texts, aspects, sentiments = small_labels
+    return texts * 3, aspects * 3, sentiments * 3, ["a"] * 8 + ["b"] * 8 + ["c"] * 8
+
+
+def test_lipatan_berstrata_restoran(small_labels) -> None:
+    texts, aspects, sentiments, groups = _tiga_restoran(small_labels)
+    report = cross_validate(lambda: get_model_class("svm")(), texts, aspects, sentiments,
+                            folds=4, groups=groups)
+    for lipatan in report["per_fold"]:
+        assert set(lipatan["sebaran_restoran"]) == {"a", "b", "c"}
+        assert sum(lipatan["sebaran_kelas"].values()) >= lipatan["n_test"]
+
+
+def test_default_lima_lipatan(small_labels, config) -> None:
+    texts, aspects, sentiments, _ = _tiga_restoran(small_labels)
+    report = cross_validate(lambda: get_model_class("svm")(), texts, aspects, sentiments)
+    assert report["folds"] == 5
+    assert int(config.get("evaluation.folds")) == 5
+    assert int(config.get("model.cv_folds")) == 5

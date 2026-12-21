@@ -27,7 +27,7 @@ from rra.pipeline import Pipeline  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--folds", type=int, default=10)
+    parser.add_argument("--folds", type=int, default=5)
     parser.add_argument("--out", default="reports/evaluasi.json")
     parser.add_argument("--root", default=str(ROOT))
     args = parser.parse_args()
@@ -37,8 +37,11 @@ def main() -> int:
     pipeline = Pipeline(cfg)
     cleaned = pipeline.clean(pipeline.load_reviews())
     lookup = {item.review_id: item.text_clean for item in cleaned}
+    examples = pipeline.load_labels()
     texts, aspects, sentiments, clauses = pipeline.training_arrays(
-        pipeline.load_labels(), lookup, {item.review_id: item.clauses for item in cleaned})
+        examples, lookup, {item.review_id: item.clauses for item in cleaned})
+    restoran = {item.review_id: item.restaurant or "" for item in cleaned}
+    groups = [restoran[e.review_id] for e in examples if lookup.get(e.review_id)]
 
     names = [str(cfg.get("model.name", "svm"))]
     results: dict[str, object] = {}
@@ -53,7 +56,7 @@ def main() -> int:
 
         report = cross_validate(build, texts, aspects, sentiments,
                                 folds=args.folds, seed=int(cfg.get("project.seed", 42)),
-                                clauses=clauses)
+                                clauses=clauses, groups=groups)
 
         gold_path = cfg.path("paths.reference") / "gold_phrases.json"
         if gold_path.exists():

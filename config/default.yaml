@@ -59,7 +59,7 @@ model:
     max_df: 0.95
     sublinear_tf: true
   aspect_threshold: 0.50      # ambang probabilitas untuk multi-label aspek
-  cv_folds: 10
+  cv_folds: 5
   test_size: 0.20
 
 # ---------------------------------------------------------------
@@ -81,7 +81,7 @@ decision:
 # EVALUASI — menjadi bahan Bab IV
 # ---------------------------------------------------------------
 evaluation:
-  folds: 10                  # jumlah lipatan validasi silang
+  folds: 5                   # jumlah lipatan validasi silang (berstrata restoran)
   top_k: 5                   # K untuk Precision@K frasa keluhan
   test_size: 0.20            # porsi data uji terpisah (hold-out)
 
