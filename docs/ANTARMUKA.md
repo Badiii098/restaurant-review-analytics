@@ -21,7 +21,7 @@ python -m rra.cli serve                                            # http://127.
 | `/iterasi` | Prototipe & iterasi | Macro-F1 iterasi 1 vs 2, F1 per aspek, catatan perbaikan | `iterasi` |
 | `/hasil` | Hasil & prioritas | peringkat 0–100, frasa keluhan, rekomendasi, sensitivitas, hitung ulang | `hasil/terakhir`, `sensitivitas`, `POST analisis` |
 | `/pengujian` | Pengujian | jumlah uji, kasus per tingkat, KNF-01 per ulangan vs batas 60 s | `pengujian` |
-| `/pakar` | Validasi pakar | ρ per restoran vs 0,60, median, p Wilcoxon, kesesuaian peringkat 1 | `pakar` |
+| `/pakar` | Validasi pakar | ρ per restoran vs 0,60, median, p uji tanda, kesesuaian peringkat 1 | `pakar` |
 | `/kesimpulan` | Analisis & kesimpulan | H0/H1, statistik uji, rekomendasi bila H0 tidak ditolak | `hipotesis` |
 
 ## Prinsip

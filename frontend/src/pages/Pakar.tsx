@@ -11,14 +11,14 @@ export function PakarPage() {
   return (
     <>
       <Kepala no={8} judul="Validasi pakar">
-        Urutan lima aspek dari sistem dibandingkan dengan urutan pakar per restoran memakai ρ Spearman. Median ρ diuji terhadap 0,60 dengan Wilcoxon satu sampel satu sisi (α = 0,05). Dengan delapan restoran, nilai p terkecil yang mungkin adalah 1/256.
+        Urutan lima aspek dari sistem dibandingkan dengan urutan gabungan dua pakar (praktisi dan akademisi) per restoran memakai ρ Spearman. Median ρ diuji terhadap 0,60 dengan uji tanda satu sampel satu sisi (α = 0,05); dengan delapan restoran, H0 ditolak bila minimal tujuh restoran memiliki ρ di atas 0,60. Restoran dengan Kendall W antarpakar di bawah 0,70 ditandai.
       </Kepala>
       <Muat q={q}>{(d) => d.status !== "selesai" || !d.uji_median || !d.rho_per_restoran ? <BelumTersedia langkah={d.langkah} /> : (
         <>
           <div className="grid grid-4">
             <Stat nilai={angka(d.uji_median.n)} label="Restoran dinilai" />
             <Stat nilai={d.uji_median.median === null ? "—" : angka(d.uji_median.median, 2)} label="Median ρ" />
-            <Stat nilai={d.uji_median.p === null ? "—" : angka(d.uji_median.p, 4)} label="p (Wilcoxon, satu sisi)" />
+            <Stat nilai={d.uji_median.p === null ? "—" : angka(d.uji_median.p, 4)} label="p (uji tanda, satu sisi)" />
             <Stat nilai={`${angka((d.kesesuaian_peringkat_1 ?? 0) * 100, 0)}%`} label="Peringkat 1 sama dengan pakar" />
           </div>
           <Kartu judul="ρ Spearman per restoran" className="mt" sub="Garis putus-putus: ambang 0,60.">

@@ -100,8 +100,8 @@ def test_hasil_halaman_sama_dengan_api(alamat: str, peramban) -> None:
     halaman.close()
 
 
-@pytest.mark.kasus("N-03")
-def test_knf03_peringkat_tampil_3_detik(alamat: str, peramban) -> None:
+@pytest.mark.kasus("S-03")
+def test_peringkat_tampil_3_detik(alamat: str, peramban) -> None:
     waktu: list[float] = []
     for _ in range(5):
         konteks = peramban.new_context()

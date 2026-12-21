@@ -22,7 +22,7 @@ pytestmark = pytest.mark.kasus("U-13")
 
 def test_katalog_memuat_seluruh_kebutuhan_pakem() -> None:
     kode = [k["kode"] for k in KATALOG.kebutuhan]
-    assert kode == [f"FR-0{i}" for i in range(1, 9)] + [f"KNF-0{i}" for i in range(1, 6)]
+    assert kode == [f"FR-0{i}" for i in range(1, 9)] + [f"KNF-0{i}" for i in range(1, 5)]
 
 
 def test_setiap_kebutuhan_punya_kasus() -> None:

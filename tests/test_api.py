@@ -114,7 +114,7 @@ def test_data_menandai_sampel_belum_ditetapkan(klien: TestClient) -> None:
 def test_kebutuhan_terlacak_penuh(klien: TestClient) -> None:
     isi = klien.get("/api/v1/kebutuhan").json()
     assert isi["persen_terlacak"] == 100.0
-    assert len(isi["kebutuhan"]) == 13
+    assert len(isi["kebutuhan"]) == 12  # FR-01..08 + KNF-01..04 (Tabel 3.2)
 
 
 def test_perintah_serve_terdaftar() -> None:

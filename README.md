@@ -6,9 +6,8 @@ Analysis (ABSA)** dengan **ekstraksi frasa keluhan dominan** untuk menghasilkan
 
 Repositori ini adalah artefak rekayasa dari skripsi:
 
-> **Rancang Bangun Sistem Analitik Ulasan Pelanggan Restoran Berbasis
-> Aspect-Based Sentiment Analysis dengan Ekstraksi Frasa Keluhan Dominan untuk
-> Rekomendasi Prioritas Perbaikan Layanan**
+> **Rancang Bangun Prototipe Web Prioritas Perbaikan Layanan Restoran
+> Berbasis Analisis Sentimen Aspek pada Ulasan Google Maps**
 
 ---
 
@@ -45,7 +44,7 @@ punya bukti yang dapat dijalankan. Penelitian memakai satu komponen model
 | Arsitektur lima lapis dengan **kontrak data tetap** | `src/rra/contracts.py`, `docs/KONTRAK.md`, `tests/test_contracts.py` |
 | Modul **skor prioritas eksplisit dan dapat diaudit** (skala tampil 0–100) | `src/rra/decision/priority.py`, komponen skor di `src/rra/storage/repository.py` |
 | **Uji sensitivitas bobot ±10%** | `src/rra/decision/sensitivity.py`, `python -m rra.cli sensitivity` |
-| **Kesesuaian dengan urutan pakar** (ρ per restoran + Wilcoxon) | `src/rra/analysis/expert.py`, `scripts/uji_pakar.py` |
+| **Kesesuaian dengan urutan dua pakar** (ρ per restoran + uji tanda, pembanding urutan volume) | `src/rra/analysis/expert.py`, `scripts/uji_pakar.py` |
 | **Katalog FR/KNF terlacak 100%** ke kasus uji | `config/kebutuhan.yaml`, `tests/test_traceability.py` |
 | **Pengujian rekayasa** unit, integrasi, sistem, peramban | `tests/`, `frontend/src/**/*.test.tsx`, `.github/workflows/ci.yml` |
 | **Iterasi prototipe 1–2** dengan Macro-F1 tercatat | `src/rra/iterations.py`, `python -m rra.cli evaluate --iterasi N` |
@@ -261,7 +260,7 @@ pytest tests -q
 | `test_preprocess.py` | praproses Bahasa Indonesia: negasi, batas klausa, singkatan |
 | `test_models.py` | komponen SVM memenuhi kontrak & memuat metadata tampilan |
 | `test_sensitivity.py` | peringkat stabil terhadap geseran bobot ±10% |
-| `test_expert.py` | ρ Spearman per restoran, uji Wilcoxon, kesesuaian peringkat 1 |
+| `test_expert.py` | ρ Spearman per restoran, uji tanda, uji tanda berpasangan, Kendall W, kesesuaian peringkat 1 |
 | `test_data_scope.py` | kandidat aktif, pemilihan sampel purposive 8 restoran, target min(tersedia, 625) |
 | `test_agreement.py` | κ Cohen tingkat aspek dan sentimen |
 | `test_iterations.py` | catatan iterasi prototipe dan selisih Macro-F1 |

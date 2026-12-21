@@ -105,10 +105,17 @@ Tahap kunci:
 | Aspek | Keterangan |
 |---|---|
 | Berkas | `models/base.py`, `models/sklearn_base.py`, `models/svm_model.py`, `models/registry.py` |
-| Masukan | `TrainingExample` |
+| Masukan | `TrainingExample` beserta klausa bersih tiap ulasan |
 | Keluaran | `Prediction` per ulasan (multilabel aspek + sentimen per aspek) |
 | Kontrak | kelas dasar `AspectSentimentModel` menetapkan `fit`, `predict`, `predict_with_ids`, `name`, `display_name`, `description` |
 | Alasan | memisahkan algoritma dari lapis lain lewat kontrak `AspectSentimentModel`, sehingga lapis keputusan dan antarmuka tidak bergantung pada rincian SVM. Penelitian memakai satu komponen: TF-IDF + SVM linear. |
+
+Deteksi aspek membaca TF-IDF seluruh ulasan. Sentimen setiap aspek dibaca dari
+gabungan klausa yang memuat kata penanda aspek itu (`preprocess.resources.teks_aspek`),
+sehingga pada "makanannya enak, tapi parkirnya susah" model sentimen makanan
+hanya membaca "makanannya enak". Bila tidak ada klausa yang cocok, seluruh ulasan
+dipakai, dan proporsinya dilaporkan pada `describe()["proporsi_fallback"]`
+(proposal subbab 2.6).
 
 Komponen dialamatkan lewat nama pada konfigurasi (`model.name: svm`), bukan
 lewat impor langsung di kode pemanggil. Parameter SVM disimpan di

@@ -11,7 +11,7 @@ export function PengujianPage() {
   return (
     <>
       <Kepala no={7} judul="Pengujian perangkat lunak">
-        Uji unit, integrasi, dan sistem dengan pytest dan Playwright, serta pengujian non-fungsional KNF-01 sampai KNF-05. Uji kritis adalah seluruh kasus yang terpetakan ke FR.
+        Uji unit, integrasi, dan sistem dengan pytest dan Playwright, serta pengujian non-fungsional KNF-01 sampai KNF-04 (waktu proses, lingkungan, cakupan baris per lapis, skor mutasi). Uji kritis adalah seluruh kasus yang terpetakan ke FR.
       </Kepala>
       <Muat q={q}>{(d) => (
         <>

@@ -28,7 +28,7 @@ TAHAPAN = [
     {"kode": "iterasi", "nama": "Prototipe dan Pemodelan NLP", "keterangan": "iterasi 1–2, Macro-F1"},
     {"kode": "hasil", "nama": "Hasil dan Prioritas", "keterangan": "skor 0–100, frasa, rekomendasi"},
     {"kode": "pengujian", "nama": "Pengujian Perangkat Lunak", "keterangan": "unit, integrasi, sistem, KNF"},
-    {"kode": "pakar", "nama": "Validasi Pakar", "keterangan": "ρ Spearman, Wilcoxon"},
+    {"kode": "pakar", "nama": "Validasi Pakar", "keterangan": "ρ Spearman, uji tanda"},
     {"kode": "kesimpulan", "nama": "Analisis Hasil dan Kesimpulan", "keterangan": "H1–H3"},
 ]
 
