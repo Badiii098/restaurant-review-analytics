@@ -6,6 +6,7 @@ import pytest
 
 from rra.analysis.expert import (
     kendall_w_dua,
+    laporan_pakar,
     spearman_per_restaurant,
     top1_agreement,
     uji_tanda,
@@ -103,3 +104,36 @@ def test_kesesuaian_peringkat_pertama() -> None:
     sistem = {k: URUT for k in ("a", "b", "c", "d")}
     pakar = {"a": URUT, "b": URUT, "c": URUT, "d": URUT[::-1]}
     assert top1_agreement(sistem, pakar) == pytest.approx(0.75)
+
+
+def _delapan(urut_akademisi_r1: list[str]) -> tuple[dict, dict, dict]:
+    sistem = {f"r{i}": URUT for i in range(1, 9)}
+    volume = {f"r{i}": URUT[::-1] for i in range(1, 9)}
+    pakar = {f"r{i}": {"praktisi": URUT, "akademisi": URUT} for i in range(1, 9)}
+    pakar["r1"] = {"praktisi": URUT, "akademisi": urut_akademisi_r1}
+    return sistem, volume, pakar
+
+
+def test_laporan_pakar_menandai_w_rendah_dan_menguji_pembanding() -> None:
+    sistem, volume, pakar = _delapan(URUT[::-1])
+    laporan = laporan_pakar(sistem, volume, pakar)
+    assert laporan["w_per_restoran"]["r1"] == pytest.approx(0.0)
+    assert laporan["restoran_bertanda"] == ["r1"]
+    assert laporan["uji_median"]["n"] == 8
+    assert laporan["uji_median_tanpa_bertanda"]["n"] == 7
+    assert laporan["rho_volume_per_restoran"]["r2"] == pytest.approx(-1.0)
+    assert laporan["uji_pembanding"]["s"] == 8
+    assert laporan["uji_pembanding"]["tolak_h0"] is True
+    assert laporan["rho_per_pakar"]["r1"]["akademisi"] == pytest.approx(-1.0)
+    assert laporan["kesesuaian_peringkat_1"] == pytest.approx(1.0)
+
+
+def test_laporan_pakar_melewati_restoran_satu_pakar() -> None:
+    sistem, volume, pakar = _delapan(URUT)
+    pakar["r2"] = {"praktisi": URUT}
+    pakar["r3"] = {"praktisi": URUT, "akademisi": URUT[:4]}
+    laporan = laporan_pakar(sistem, volume, pakar)
+    dilewati = {d["restoran"] for d in laporan["restoran_dilewati"]}
+    assert dilewati == {"r2", "r3"}
+    assert "r2" not in laporan["rho_per_restoran"]
+    assert laporan["uji_median"]["n"] == 6

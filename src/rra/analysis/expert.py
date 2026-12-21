@@ -104,3 +104,69 @@ def top1_agreement(system: Mapping[str, Sequence[str]],
     if not kode:
         return 0.0
     return sum(system[k][0] == expert[k][0] for k in kode) / len(kode)
+
+
+AMBANG_W = 0.70
+PAKAR = ("praktisi", "akademisi")
+
+
+def _alasan_dilewati(sistem: Sequence[str], pakar: Mapping[str, Sequence[str]]) -> str | None:
+    hilang = [nama for nama in PAKAR if nama not in pakar]
+    if hilang:
+        return f"urutan pakar {', '.join(hilang)} tidak ada"
+    for nama in PAKAR:
+        urut = list(pakar[nama])
+        if len(set(urut)) != len(urut) or set(urut) != set(sistem):
+            return f"urutan pakar {nama} tidak memuat kelima aspek tepat satu kali"
+    return None
+
+
+def laporan_pakar(sistem: Mapping[str, Sequence[str]], volume: Mapping[str, Sequence[str]],
+                  pakar: Mapping[str, Mapping[str, Sequence[str]]],
+                  threshold: float = 0.60, alpha: float = 0.05) -> dict:
+    """Bandingkan urutan sistem dengan urutan gabungan dua pakar (proposal 3.1.7).
+
+    ``volume`` adalah urutan aspek menurut volume keluhan saja (pembanding).
+    Restoran tanpa dua urutan pakar yang lengkap dilewati beserta alasannya.
+    """
+    dilewati: list[dict] = []
+    gabungan: dict[str, list[str]] = {}
+    rho_per_pakar: dict[str, dict[str, float | None]] = {}
+    w_per_restoran: dict[str, float | None] = {}
+    for kode, urut in sistem.items():
+        if kode not in pakar:
+            dilewati.append({"restoran": kode, "alasan": "urutan pakar tidak ada"})
+            continue
+        alasan = _alasan_dilewati(urut, pakar[kode])
+        if alasan:
+            dilewati.append({"restoran": kode, "alasan": alasan})
+            continue
+        praktisi, akademisi = list(pakar[kode]["praktisi"]), list(pakar[kode]["akademisi"])
+        gabungan[kode] = urutan_gabungan(praktisi, akademisi)
+        rho_per_pakar[kode] = {"praktisi": _rho(list(urut), praktisi),
+                               "akademisi": _rho(list(urut), akademisi)}
+        w_per_restoran[kode] = kendall_w_dua(praktisi, akademisi)
+    for kode in pakar:
+        if kode not in sistem:
+            dilewati.append({"restoran": kode, "alasan": "restoran tidak ada pada hasil sistem"})
+
+    dinilai = {k: sistem[k] for k in gabungan}
+    rho = spearman_per_restaurant(dinilai, gabungan)
+    rho_volume = spearman_per_restaurant({k: volume[k] for k in gabungan if k in volume},
+                                         gabungan)
+    bertanda = sorted(k for k, w in w_per_restoran.items() if w is not None and w < AMBANG_W)
+    return {
+        "rho_per_restoran": rho,
+        "rho_per_pakar": rho_per_pakar,
+        "w_per_restoran": w_per_restoran,
+        "restoran_bertanda": bertanda,
+        "urutan_gabungan": gabungan,
+        "uji_median": uji_tanda(rho.values(), threshold, alpha),
+        "uji_median_tanpa_bertanda": uji_tanda(
+            [r for k, r in rho.items() if k not in bertanda], threshold, alpha),
+        "rho_volume_per_restoran": rho_volume,
+        "uji_pembanding": uji_tanda_berpasangan(rho, rho_volume, alpha),
+        "kesesuaian_peringkat_1": top1_agreement(dinilai, gabungan),
+        "peringkat_sistem": {k: list(v) for k, v in sistem.items()},
+        "restoran_dilewati": dilewati,
+    }

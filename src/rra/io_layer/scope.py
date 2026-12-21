@@ -146,3 +146,19 @@ def ambil_berstrata(frame, n: int, kolom: str, seed: int):  # noqa: ANN001, ANN2
     bagian = [frame[frame[kolom].fillna("") == kunci].sample(n=int(k), random_state=seed)
               for kunci, k in jatah.items() if k > 0]
     return pd.concat(bagian).sample(frac=1, random_state=seed).reset_index(drop=True)
+
+
+def alokasi_strata(jumlah: Mapping[str, int], total: int = 20, minimum: int = 2) -> dict[str, int]:
+    """Jatah sampel per kelompok rating untuk pakar (proposal 3.1.7).
+
+    Proporsional menurut ``jumlah``, minimal ``minimum`` per kelompok (dibatasi
+    yang tersedia), sisa atau kelebihan pembulatan ditanggung kelompok terbesar.
+    """
+    n = sum(jumlah.values())
+    total = min(int(total), n)
+    if not n:
+        return {k: 0 for k in jumlah}
+    jatah = {k: min(v, max(minimum, int(total * v / n))) for k, v in jumlah.items()}
+    terbesar = max(jumlah, key=lambda k: jumlah[k])
+    jatah[terbesar] = min(jumlah[terbesar], max(0, jatah[terbesar] + total - sum(jatah.values())))
+    return jatah

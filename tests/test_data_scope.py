@@ -6,7 +6,7 @@ import pytest
 
 from pathlib import Path
 
-from rra.io_layer.scope import load_active_restaurants, shortfall
+from rra.io_layer.scope import alokasi_strata, load_active_restaurants, shortfall
 
 pytestmark = pytest.mark.kasus("U-09")
 
@@ -204,3 +204,26 @@ def test_pilih_restoran_menolak_menulis_bila_kandidat_belum_di_scrape(tmp_path: 
     assert proses.returncode == 3 and "r09 (macet)" in proses.stderr
     (maps / "r09_hasil.meta.json").write_text(json.dumps({"kode": "r09", "status": "ok"}), encoding="utf-8")
     assert subprocess.run(perintah, capture_output=True, text=True).returncode == 0
+
+
+def test_alokasi_strata_proporsional() -> None:
+    assert alokasi_strata({"1-2": 10, "3": 10, "4-5": 80}) == {"1-2": 2, "3": 2, "4-5": 16}
+
+
+def test_alokasi_strata_minimal_dua_per_kelompok() -> None:
+    hasil = alokasi_strata({"1-2": 3, "3": 5, "4-5": 92})
+    assert hasil == {"1-2": 2, "3": 2, "4-5": 16}
+    assert sum(hasil.values()) == 20
+
+
+def test_alokasi_strata_sisa_ke_kelompok_terbesar() -> None:
+    hasil = alokasi_strata({"1-2": 25, "3": 25, "4-5": 50})
+    assert hasil == {"1-2": 5, "3": 5, "4-5": 10}
+    hasil = alokasi_strata({"1-2": 30, "3": 30, "4-5": 40})
+    assert hasil == {"1-2": 6, "3": 6, "4-5": 8}
+
+
+def test_alokasi_strata_dibatasi_jumlah_tersedia() -> None:
+    hasil = alokasi_strata({"1-2": 1, "3": 4, "4-5": 95})
+    assert hasil["1-2"] == 1
+    assert sum(hasil.values()) == 20

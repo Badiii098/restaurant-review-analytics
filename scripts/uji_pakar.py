@@ -4,10 +4,13 @@
 Langkah:
 1. Jalankan alur sekali (latih + klasifikasi).
 2. Hitung peringkat lima aspek untuk setiap restoran dengan modul keputusan.
-3. Bandingkan dengan urutan pakar pada ``data/reference/urutan_pakar.csv``
-   (kolom: restoran, aspek, peringkat_pakar; 1 = paling mendesak).
-   Nilai ``restoran`` harus sama dengan kolom ``restaurant`` pada data/raw/reviews.csv.
-4. Tulis ρ per restoran, median, uji tanda, dan kesesuaian peringkat 1.
+3. Bandingkan dengan urutan gabungan dua pakar pada ``data/reference/urutan_pakar.csv``
+   (kolom: restoran, pakar, aspek, peringkat_pakar; pakar = praktisi/akademisi;
+   1 = paling mendesak). Nilai ``restoran`` harus sama dengan kolom ``restaurant``
+   pada data ulasan.
+4. Tulis ρ per restoran dan per pakar, Kendall W, uji tanda (dengan dan tanpa
+   restoran bertanda), uji tanda berpasangan terhadap urutan volume keluhan saja,
+   dan kesesuaian peringkat 1.
 
 Contoh::
 
@@ -26,34 +29,37 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from rra.analysis.expert import (  # noqa: E402
-    spearman_per_restaurant,
-    top1_agreement,
-    uji_tanda,
-)
+from rra.analysis.expert import laporan_pakar  # noqa: E402
 from rra.config import Config  # noqa: E402
 from rra.decision.per_restoran import keputusan_per_restoran  # noqa: E402
 from rra.pipeline import Pipeline  # noqa: E402
 
 
-def baca_pakar(path: Path) -> dict[str, list[str]]:
-    rows: dict[str, list[tuple[int, str]]] = defaultdict(list)
+def baca_pakar(path: Path) -> dict[str, dict[str, list[str]]]:
+    rows: dict[str, dict[str, list[tuple[int, str]]]] = defaultdict(lambda: defaultdict(list))
     with path.open(encoding="utf-8", newline="") as handle:
         for row in csv.DictReader(handle):
-            rows[row["restoran"].strip()].append(
+            if not (row.get("peringkat_pakar") or "").strip():
+                continue
+            rows[row["restoran"].strip()][row["pakar"].strip().lower()].append(
                 (int(row["peringkat_pakar"]), row["aspek"].strip().lower())
             )
-    return {kode: [aspek for _, aspek in sorted(items)] for kode, items in rows.items()}
+    return {kode: {nama: [aspek for _, aspek in sorted(items)] for nama, items in per.items()}
+            for kode, per in rows.items()}
 
 
-def peringkat_sistem(pipeline: Pipeline) -> dict[str, list[str]]:
+def peringkat_sistem(pipeline: Pipeline) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Urutan aspek menurut skor komposit dan menurut volume keluhan saja."""
     output = pipeline.run()
     bersih = output.clean_reviews
     per_restoran = keputusan_per_restoran(
         pipeline.decision_module, pipeline.load_reviews(), output.predictions,
         clean_text={c.review_id: c.text_clean for c in bersih},
         clauses={c.review_id: c.clauses for c in bersih}, model_name=output.model_name)
-    return {nama: [p.aspect for p in k.priorities] for nama, k in per_restoran.items()}
+    komposit = {nama: [p.aspect for p in k.priorities] for nama, k in per_restoran.items()}
+    volume = {nama: [p.aspect for p in sorted(k.priorities, key=lambda p: (-p.volume, p.rank))]
+              for nama, k in per_restoran.items()}
+    return komposit, volume
 
 
 def main() -> int:
@@ -72,19 +78,21 @@ def main() -> int:
               file=sys.stderr)
         return 1
 
-    sistem = peringkat_sistem(Pipeline(cfg))
-    pakar = baca_pakar(pakar_path)
-    rhos = spearman_per_restaurant(sistem, pakar)
-    uji = uji_tanda(rhos.values())
-    laporan = {"rho_per_restoran": rhos, "uji_median": uji,
-               "kesesuaian_peringkat_1": top1_agreement(sistem, pakar),
-               "peringkat_sistem": sistem}
+    sistem, volume = peringkat_sistem(Pipeline(cfg))
+    laporan = laporan_pakar(sistem, volume, baca_pakar(pakar_path))
+    uji = laporan["uji_median"]
 
     target = Path(args.out) if Path(args.out).is_absolute() else root / args.out
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(laporan, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"Restoran dinilai: {uji['n']} · median ρ = {uji['median']} · p = {uji['p']}")
     print("Keputusan:", "H0 ditolak" if uji["tolak_h0"] else "H0 tidak ditolak")
+    banding = laporan["uji_pembanding"]
+    print(f"Pembanding volume saja: S = {banding['s']} dari {banding['n']} · p = {banding['p']}")
+    if laporan["restoran_bertanda"]:
+        print("Restoran bertanda (W < 0,70):", ", ".join(laporan["restoran_bertanda"]))
+    for item in laporan["restoran_dilewati"]:
+        print(f"Dilewati: {item['restoran']} — {item['alasan']}")
     print(f"Hasil ditulis: {target}")
     return 0
 
