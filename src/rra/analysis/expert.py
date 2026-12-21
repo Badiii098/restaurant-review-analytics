@@ -121,19 +121,68 @@ def _alasan_dilewati(sistem: Sequence[str], pakar: Mapping[str, Sequence[str]]) 
     return None
 
 
+KOLOM_PAKAR = ("restoran", "pakar", "aspek", "peringkat_pakar")
+
+
+def susun_urutan_pakar(
+    baris: Iterable[Mapping[str, str]],
+) -> tuple[dict[str, dict[str, list[str]]], list[dict]]:
+    """Susun urutan aspek per restoran dan per pakar dari baris CSV pakar.
+
+    Baris tanpa peringkat diabaikan (templat belum diisi). Restoran yang salah
+    satu urutannya tidak sah (peringkat bukan bilangan 1–5 atau ganda) dilewati
+    beserta alasannya. Format lama tanpa kolom ``pakar`` ditolak dengan ValueError.
+    """
+    mentah: dict[str, dict[str, list[tuple[str, str]]]] = {}
+    for row in baris:
+        hilang = [k for k in KOLOM_PAKAR if k not in row]
+        if hilang:
+            raise ValueError(
+                f"Kolom {', '.join(hilang)} tidak ada. Format baru: {','.join(KOLOM_PAKAR)} "
+                "(pakar = praktisi/akademisi); buat templat dengan python scripts/sampel_pakar.py.")
+        nilai = (row["peringkat_pakar"] or "").strip()
+        if not nilai:
+            continue
+        mentah.setdefault(row["restoran"].strip(), {}).setdefault(
+            row["pakar"].strip().lower(), []).append((nilai, row["aspek"].strip().lower()))
+    pakar: dict[str, dict[str, list[str]]] = {}
+    dilewati: list[dict] = []
+    for restoran, per_pakar in mentah.items():
+        alasan = None
+        urutan: dict[str, list[str]] = {}
+        for nama, items in per_pakar.items():
+            if not all(n.isdigit() and 1 <= int(n) <= 5 for n, _ in items):
+                alasan = f"peringkat pakar {nama} harus bilangan bulat 1–5"
+                break
+            if len({int(n) for n, _ in items}) != len(items):
+                alasan = f"peringkat pakar {nama} ganda"
+                break
+            urutan[nama] = [a for _, a in sorted(items, key=lambda x: int(x[0]))]
+        if alasan:
+            dilewati.append({"restoran": restoran, "alasan": alasan})
+        else:
+            pakar[restoran] = urutan
+    return pakar, dilewati
+
+
 def laporan_pakar(sistem: Mapping[str, Sequence[str]], volume: Mapping[str, Sequence[str]],
                   pakar: Mapping[str, Mapping[str, Sequence[str]]],
-                  threshold: float = 0.60, alpha: float = 0.05) -> dict:
+                  threshold: float = 0.60, alpha: float = 0.05,
+                  dilewati: Sequence[Mapping[str, str]] | None = None) -> dict:
     """Bandingkan urutan sistem dengan urutan gabungan dua pakar (proposal 3.1.7).
 
     ``volume`` adalah urutan aspek menurut volume keluhan saja (pembanding).
     Restoran tanpa dua urutan pakar yang lengkap dilewati beserta alasannya.
     """
-    dilewati: list[dict] = []
+    awal = [dict(d) for d in (dilewati or [])]
+    sudah = {d["restoran"] for d in awal}
+    dilewati = list(awal)
     gabungan: dict[str, list[str]] = {}
     rho_per_pakar: dict[str, dict[str, float | None]] = {}
     w_per_restoran: dict[str, float | None] = {}
     for kode, urut in sistem.items():
+        if kode in sudah:
+            continue
         if kode not in pakar:
             dilewati.append({"restoran": kode, "alasan": "urutan pakar tidak ada"})
             continue
@@ -147,7 +196,7 @@ def laporan_pakar(sistem: Mapping[str, Sequence[str]], volume: Mapping[str, Sequ
                                "akademisi": _rho(list(urut), akademisi)}
         w_per_restoran[kode] = kendall_w_dua(praktisi, akademisi)
     for kode in pakar:
-        if kode not in sistem:
+        if kode not in sistem and kode not in sudah:
             dilewati.append({"restoran": kode, "alasan": "restoran tidak ada pada hasil sistem"})
 
     dinilai = {k: sistem[k] for k in gabungan}

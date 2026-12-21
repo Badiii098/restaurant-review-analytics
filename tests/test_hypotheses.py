@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from rra.analysis.hypotheses import uji_h1, uji_h2, uji_h3
+from rra.analysis.hypotheses import prasyarat_rm3, uji_h1, uji_h2, uji_h3
 from rra.junit import ringkas_junit
 from rra.requirements import Katalog
 
@@ -163,3 +163,27 @@ def test_h1_tidak_tolak_bila_uji_keterlacakan_gagal() -> None:
 def test_langkah_tanpa_sintaks_khusus_bash() -> None:
     for h in (uji_h1(KATALOG, None), uji_h2(None, None, KATALOG), *uji_h3(None)):
         assert "PYTHONPATH=" not in h["langkah"] and "&&" not in h["langkah"]
+
+
+def test_prasyarat_rm3_membaca_kappa_aspek_dan_sentimen() -> None:
+    kappa = {"aspek": {"kappa": 0.78}, "sentimen": {"kappa": 0.72}}
+    iterasi = [{"ringkasan": {"aspect_macro_f1_mean": 0.6}},
+               {"ringkasan": {"aspect_macro_f1_mean": 0.81, "sentiment_macro_f1_mean": 0.74}}]
+    assert prasyarat_rm3(kappa, iterasi) == {"kappa": 0.72, "aspek_macro_f1": 0.81,
+                                             "sentimen_macro_f1": 0.74}
+
+
+def test_prasyarat_rm3_tanpa_bukti() -> None:
+    assert prasyarat_rm3(None, []) == {"kappa": None, "aspek_macro_f1": None,
+                                       "sentimen_macro_f1": None}
+
+
+def test_h2_skor_mutasi_kosong_belum_tersedia() -> None:
+    hasil = uji_h2(_benchmark([10.0] * 5), LULUS, KATALOG, CAKUPAN, {"skor": None, "total": 0})
+    assert hasil["status"] == "belum_tersedia" and hasil["tolak_h0"] is None
+    assert "ukur_mutasi" in hasil["langkah"]
+
+
+def test_h2_cakupan_tanpa_lapis_belum_tersedia() -> None:
+    hasil = uji_h2(_benchmark([10.0] * 5), LULUS, KATALOG, {"per_lapis": {}}, MUTASI)
+    assert hasil["status"] == "belum_tersedia"

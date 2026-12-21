@@ -50,3 +50,9 @@ def test_persen_terlacak_turun_bila_ada_kebutuhan_tanpa_kasus() -> None:
 
     rusak = replace(KATALOG, kebutuhan=[*KATALOG.kebutuhan, {"kode": "FR-99", "kasus": []}])
     assert persen_terlacak(rusak) < 100.0
+
+
+def test_n03_n04_berbukti_laporan_pengukuran() -> None:
+    kasus = {k["kode"]: k for k in KATALOG.kasus}
+    assert kasus["N-03"]["jenis"] == "manual" and kasus["N-03"]["bukti"] == "reports/coverage.json"
+    assert kasus["N-04"]["jenis"] == "manual" and kasus["N-04"]["bukti"] == "reports/mutation.json"

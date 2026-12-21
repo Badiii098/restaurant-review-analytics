@@ -40,5 +40,5 @@ kasus:
   - {kode: S-03, tingkat: sistem, jenis: otomatis, kritis: true, nama: "Setiap halaman web tampil di peramban dan sama dengan API", berkas: test_e2e_web.py}
   - {kode: N-01, tingkat: nonfungsional, jenis: manual, kritis: false, nama: "Waktu proses 1.000 ulasan: rata-rata dan maksimum ≤ 60 detik (5 ulangan)", bukti: reports/benchmark.json}
   - {kode: N-02, tingkat: nonfungsional, jenis: manual, kritis: false, nama: "Seluruh uji lulus pada Python 3.11 dan 3.12", bukti: reports/manual/N-02.json}
-  - {kode: N-03, tingkat: nonfungsional, jenis: otomatis, kritis: false, nama: "Cakupan baris per lapis ≥ 80% (pytest-cov)", berkas: test_mutu_uji.py}
-  - {kode: N-04, tingkat: nonfungsional, jenis: otomatis, kritis: false, nama: "Skor mutasi lapis praproses dan modul keputusan ≥ 70% (mutmut)", berkas: test_mutu_uji.py}
+  - {kode: N-03, tingkat: nonfungsional, jenis: manual, kritis: false, nama: "Cakupan baris per lapis ≥ 80% (pytest-cov)", bukti: reports/coverage.json}
+  - {kode: N-04, tingkat: nonfungsional, jenis: manual, kritis: false, nama: "Skor mutasi lapis praproses dan modul keputusan ≥ 70% (mutmut)", bukti: reports/mutation.json}

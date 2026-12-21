@@ -23,29 +23,20 @@ import argparse
 import csv
 import json
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from rra.analysis.expert import laporan_pakar  # noqa: E402
+from rra.analysis.expert import laporan_pakar, susun_urutan_pakar  # noqa: E402
 from rra.config import Config  # noqa: E402
 from rra.decision.per_restoran import keputusan_per_restoran  # noqa: E402
 from rra.pipeline import Pipeline  # noqa: E402
 
 
-def baca_pakar(path: Path) -> dict[str, dict[str, list[str]]]:
-    rows: dict[str, dict[str, list[tuple[int, str]]]] = defaultdict(lambda: defaultdict(list))
+def baca_pakar(path: Path) -> tuple[dict[str, dict[str, list[str]]], list[dict]]:
     with path.open(encoding="utf-8", newline="") as handle:
-        for row in csv.DictReader(handle):
-            if not (row.get("peringkat_pakar") or "").strip():
-                continue
-            rows[row["restoran"].strip()][row["pakar"].strip().lower()].append(
-                (int(row["peringkat_pakar"]), row["aspek"].strip().lower())
-            )
-    return {kode: {nama: [aspek for _, aspek in sorted(items)] for nama, items in per.items()}
-            for kode, per in rows.items()}
+        return susun_urutan_pakar(csv.DictReader(handle))
 
 
 def peringkat_sistem(pipeline: Pipeline) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
@@ -78,8 +69,13 @@ def main() -> int:
               file=sys.stderr)
         return 1
 
+    try:
+        pakar, dilewati = baca_pakar(pakar_path)
+    except ValueError as galat:
+        print(f"Berkas urutan pakar tidak sah: {galat}", file=sys.stderr)
+        return 1
     sistem, volume = peringkat_sistem(Pipeline(cfg))
-    laporan = laporan_pakar(sistem, volume, baca_pakar(pakar_path))
+    laporan = laporan_pakar(sistem, volume, pakar, dilewati=dilewati)
     uji = laporan["uji_median"]
 
     target = Path(args.out) if Path(args.out).is_absolute() else root / args.out

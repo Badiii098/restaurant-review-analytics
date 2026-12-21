@@ -7,6 +7,7 @@ import pytest
 from rra.analysis.expert import (
     kendall_w_dua,
     laporan_pakar,
+    susun_urutan_pakar,
     spearman_per_restaurant,
     top1_agreement,
     uji_tanda,
@@ -137,3 +138,38 @@ def test_laporan_pakar_melewati_restoran_satu_pakar() -> None:
     assert dilewati == {"r2", "r3"}
     assert "r2" not in laporan["rho_per_restoran"]
     assert laporan["uji_median"]["n"] == 6
+
+
+def _baris(restoran: str, pakar: str, urut: list[str]) -> list[dict]:
+    return [{"restoran": restoran, "pakar": pakar, "aspek": a, "peringkat_pakar": str(i + 1)}
+            for i, a in enumerate(urut)]
+
+
+def test_susun_urutan_pakar_format_lama_ditolak() -> None:
+    with pytest.raises(ValueError, match="pakar"):
+        susun_urutan_pakar([{"restoran": "r1", "aspek": "harga", "peringkat_pakar": "1"}])
+
+
+def test_susun_urutan_pakar_peringkat_tidak_sah_dilewati() -> None:
+    baris = _baris("r1", "praktisi", URUT) + _baris("r1", "akademisi", URUT)
+    baris += _baris("r2", "praktisi", URUT) + _baris("r2", "akademisi", URUT)
+    baris[0]["peringkat_pakar"] = "satu"
+    baris[11]["peringkat_pakar"] = "1"          # r2 praktisi: dua aspek berperingkat 1
+    pakar, dilewati = susun_urutan_pakar(baris)
+    assert {d["restoran"] for d in dilewati} == {"r1", "r2"}
+    assert "r1" not in pakar and "r2" not in pakar
+
+
+def test_susun_urutan_pakar_baris_kosong_diabaikan() -> None:
+    baris = _baris("r1", "praktisi", URUT) + _baris("r1", "akademisi", URUT)
+    baris.append({"restoran": "r9", "pakar": "praktisi", "aspek": "harga", "peringkat_pakar": ""})
+    pakar, dilewati = susun_urutan_pakar(baris)
+    assert pakar["r1"]["praktisi"] == URUT and dilewati == []
+
+
+def test_laporan_pakar_tidak_menggandakan_alasan_dilewati() -> None:
+    sistem, volume, pakar = _delapan(URUT)
+    del pakar["r2"]
+    awal = [{"restoran": "r2", "alasan": "peringkat praktisi tidak sah"}]
+    laporan = laporan_pakar(sistem, volume, pakar, dilewati=awal)
+    assert [d for d in laporan["restoran_dilewati"] if d["restoran"] == "r2"] == awal

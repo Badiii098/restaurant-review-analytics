@@ -50,6 +50,10 @@ def main() -> int:
     keluaran = subprocess.run([*mutmut, "results", "--all", "true"], cwd=ROOT,
                               capture_output=True, text=True, check=False).stdout
     hasil = skor_mutasi(baca_status(keluaran), baca_ekuivalen(ROOT / "config" / "mutan_ekuivalen.txt"))
+    if hasil["total"] == 0:
+        print("Tidak ada status mutan yang terbaca; pastikan mutmut terpasang dan `mutmut run` "
+              "selesai. Laporan tidak ditulis.", file=sys.stderr)
+        return 1
     reports = ROOT / "reports"
     reports.mkdir(exist_ok=True)
     (reports / "mutation.json").write_text(json.dumps(hasil, indent=2), encoding="utf-8")

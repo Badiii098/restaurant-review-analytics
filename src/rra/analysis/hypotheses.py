@@ -70,8 +70,10 @@ def uji_h2(benchmark: dict | None, junit: dict | None, katalog: Katalog,
         langkah.append(f"python -m rra.cli benchmark --repeat {ULANGAN_MIN}")
     if junit is None or cakupan is None:
         langkah.append("python scripts/ukur_cakupan.py --junitxml=reports/pytest.xml")
-    if mutasi is None:
+    if mutasi is None or mutasi.get("skor") is None:
         langkah.append("python scripts/ukur_mutasi.py")
+    if cakupan is not None and not cakupan.get("per_lapis") and junit is not None:
+        langkah.append("python scripts/ukur_cakupan.py --junitxml=reports/pytest.xml")
     if langkah:
         return _belum(2, " ; ".join(langkah))
     n_ulasan = max(int(benchmark["summary"]["n_ulasan"]), 1)
@@ -93,6 +95,16 @@ def uji_h2(benchmark: dict | None, junit: dict | None, katalog: Katalog,
                           "cakupan_per_lapis": per_lapis, "lapis_di_bawah_ambang": lemah,
                           "skor_mutasi": skor},
             "tolak_h0": waktu_lulus and not gagal and bool(per_lapis) and not lemah and mutasi_lulus}
+
+
+def prasyarat_rm3(kappa: dict | None, iterasi: list[dict]) -> dict:
+    """Prasyarat RM3: κ terkecil (aspek, sentimen) dan Macro-F1 iterasi terakhir."""
+    nilai = [v.get("kappa") for v in (kappa or {}).values()
+             if isinstance(v, dict) and v.get("kappa") is not None]
+    ringkasan = iterasi[-1].get("ringkasan", {}) if iterasi else {}
+    return {"kappa": min(nilai) if nilai else None,
+            "aspek_macro_f1": ringkasan.get("aspect_macro_f1_mean"),
+            "sentimen_macro_f1": ringkasan.get("sentiment_macro_f1_mean")}
 
 
 def _catatan_prasyarat(prasyarat: dict | None) -> str | None:

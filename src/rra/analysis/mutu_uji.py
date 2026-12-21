@@ -37,7 +37,8 @@ def ringkas_cakupan(coverage_json: Mapping) -> dict:
                 hitung[kode][1] += int(data["summary"]["num_statements"])
     per_lapis = {kode: (round(100.0 * c / t, 2) if t else None) for kode, (c, t) in hitung.items()}
     lulus = all(v is not None and v >= AMBANG_CAKUPAN for v in per_lapis.values())
-    return {"per_lapis": per_lapis, "ambang": AMBANG_CAKUPAN, "lulus": lulus}
+    return {"per_lapis": per_lapis, "ambang": AMBANG_CAKUPAN, "lulus": lulus,
+            "hasil": "lulus" if lulus else "gagal"}
 
 
 def skor_mutasi(status: Mapping[str, str], ekuivalen: set[str]) -> dict:
@@ -51,6 +52,7 @@ def skor_mutasi(status: Mapping[str, str], ekuivalen: set[str]) -> dict:
     bertahan = [k for k in lolos if k not in ekuivalen]
     total = len(terbunuh) + len(bertahan)
     skor = round(100.0 * len(terbunuh) / total, 2) if total else None
+    lulus = skor is not None and skor >= AMBANG_MUTASI
     return {"skor": skor, "terbunuh": len(terbunuh), "total": total, "ekuivalen": len(eq),
-            "bertahan": bertahan, "ambang": AMBANG_MUTASI,
-            "lulus": skor is not None and skor >= AMBANG_MUTASI}
+            "bertahan": bertahan, "ambang": AMBANG_MUTASI, "lulus": lulus,
+            "hasil": "lulus" if lulus else "gagal"}
