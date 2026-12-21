@@ -1,0 +1,4 @@
+# Mutan ekuivalen (KNF-04): mutan yang terbukti tidak mengubah perilaku program.
+# Satu nama mutan per baris, persis seperti keluaran `mutmut results --all true`,
+# diikuti alasan setelah tanda pagar. Contoh:
+#   rra.decision.priority.x_hitung__mutmut_3  # urutan penjumlahan komutatif
