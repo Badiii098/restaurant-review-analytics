@@ -117,12 +117,16 @@ class Pipeline:
 
     @staticmethod
     def training_arrays(
-        examples: Sequence[TrainingExample], clean_lookup: dict[str, str]
-    ) -> tuple[list[str], list[list[str]], list[dict[str, str]]]:
-        """Susun deret teks dan label yang sejajar untuk pelatihan."""
+        examples: Sequence[TrainingExample],
+        clean_lookup: dict[str, str],
+        clause_lookup: dict[str, Sequence[str]] | None = None,
+    ) -> tuple[list[str], list[list[str]], list[dict[str, str]], list[list[str]]]:
+        """Susun deret teks, label, dan klausa yang sejajar untuk pelatihan."""
+        clause_lookup = clause_lookup or {}
         texts: list[str] = []
         aspects: list[list[str]] = []
         sentiments: list[dict[str, str]] = []
+        clauses: list[list[str]] = []
         for example in examples:
             text = clean_lookup.get(example.review_id)
             if not text:
@@ -130,7 +134,8 @@ class Pipeline:
             texts.append(text)
             aspects.append(list(example.aspects))
             sentiments.append(dict(example.sentiments))
-        return texts, aspects, sentiments
+            clauses.append(list(clause_lookup.get(example.review_id, ())))
+        return texts, aspects, sentiments, clauses
 
     # ------------------------------------------------------------------ #
     # Alur penuh
@@ -151,7 +156,9 @@ class Pipeline:
         timings["03_muat_label"] = round(time.perf_counter() - t0, 4)
 
         clean_lookup = {item.review_id: item.text_clean for item in cleaned}
-        texts, aspects, sentiments = self.training_arrays(examples, clean_lookup)
+        clause_lookup = {item.review_id: item.clauses for item in cleaned}
+        texts, aspects, sentiments, clauses = self.training_arrays(
+            examples, clean_lookup, clause_lookup)
         if not texts:
             raise PipelineError(
                 "Tidak ada contoh latih yang dapat dipasangkan dengan teks bersih. "
@@ -160,12 +167,13 @@ class Pipeline:
 
         t0 = time.perf_counter()
         component = model if model is not None else self.build_model_instance()
-        component.fit(texts, aspects, sentiments)
+        component.fit(texts, aspects, sentiments, clauses=clauses)
         timings["04_latih_model"] = round(time.perf_counter() - t0, 4)
 
         t0 = time.perf_counter()
         predictions = component.predict_with_ids(
-            [item.text_clean for item in cleaned], [item.review_id for item in cleaned]
+            [item.text_clean for item in cleaned], [item.review_id for item in cleaned],
+            clauses=[list(item.clauses) for item in cleaned],
         )
         timings["05_klasifikasi"] = round(time.perf_counter() - t0, 4)
 
@@ -174,7 +182,7 @@ class Pipeline:
             reviews,
             predictions,
             clean_text=clean_lookup,
-            clauses={item.review_id: item.clauses for item in cleaned},
+            clauses=clause_lookup,
             model_name=component.name,
         )
         timings["06_modul_keputusan"] = round(time.perf_counter() - t0, 4)

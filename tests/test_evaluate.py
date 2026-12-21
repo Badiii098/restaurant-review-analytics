@@ -114,3 +114,11 @@ def test_evaluate_phrase_quality_averages_aspects() -> None:
     gold = {"makanan": ["hambar"], "harga": ["tidak ada"]}
     result = evaluate_phrase_quality(phrases, gold, k=5)
     assert result["mean_precision"] == 0.5
+
+
+def test_cross_validate_menerima_klausa(small_labels) -> None:
+    texts, aspects, sentiments = small_labels
+    clauses = [[t] for t in texts]
+    report = cross_validate(lambda: get_model_class("svm")(), texts, aspects, sentiments,
+                            folds=4, clauses=clauses)
+    assert len(report["per_fold"]) == 4

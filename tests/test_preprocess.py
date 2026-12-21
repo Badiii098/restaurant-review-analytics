@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from rra.preprocess.cleaner import TextCleaner, ngrams
-from rra.preprocess.resources import CLAUSE_CONNECTORS
+from rra.preprocess.resources import CLAUSE_CONNECTORS, klausa_cocok, teks_aspek
 
 pytestmark = pytest.mark.kasus("U-02")
 
@@ -137,3 +137,22 @@ def test_ulasan_emoji_saja_tetap_bermakna(cleaner: TextCleaner) -> None:
 def test_negasi_tidak_melintasi_koma(cleaner: TextCleaner) -> None:
     assert cleaner.clean_clauses("Tempatnya tidak bersih, makanannya enak") == [
         "tempatnya tidak_bersih", "makanan enak"]
+
+
+def test_klausa_cocok_per_kata_dengan_akhiran() -> None:
+    assert klausa_cocok("parkirnya susah", ("parkir",))
+    assert not klausa_cocok("menunggu lama", ("menu",))
+
+
+def test_teks_aspek_hanya_klausa_aspek() -> None:
+    assert teks_aspek(["makanannya enak", "parkirnya susah"], "fasilitas", "x") == ("parkirnya susah", False)
+
+
+def test_teks_aspek_menggabungkan_beberapa_klausa() -> None:
+    hasil, cadangan = teks_aspek(["toilet kotor", "rasa enak", "parkir sempit"], "fasilitas", "x")
+    assert hasil == "toilet kotor parkir sempit" and cadangan is False
+
+
+def test_teks_aspek_fallback_ke_seluruh_ulasan() -> None:
+    assert teks_aspek(["suka sekali"], "harga", "seluruh ulasan") == ("seluruh ulasan", True)
+    assert teks_aspek([], "harga", "seluruh ulasan") == ("seluruh ulasan", True)

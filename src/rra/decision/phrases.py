@@ -24,7 +24,12 @@ from typing import Iterable, Mapping, Sequence
 from rra.contracts import ComplaintPhrase
 from rra.decision.polarity import is_complaint_clause
 from rra.preprocess.cleaner import ngrams
-from rra.preprocess.resources import ASPECT_KEYWORDS, ASPECT_NOUNS
+from rra.preprocess.resources import (
+    AKHIRAN_DIIZINKAN,
+    ASPECT_KEYWORDS,
+    ASPECT_NOUNS,
+    klausa_cocok,
+)
 
 #: Kata penghubung yang tidak boleh menjadi bagian frasa.
 FORBIDDEN_TOKENS: frozenset[str] = frozenset(
@@ -36,7 +41,7 @@ FORBIDDEN_TOKENS: frozenset[str] = frozenset(
 ASPECT_MARKER_TOKENS: frozenset[str] = frozenset(ASPECT_NOUNS)
 
 #: Akhiran yang boleh mengikuti kata penanda aspek pada pencocokan klausa.
-_ALLOWED_SUFFIXES: frozenset[str] = frozenset({"nya", "ku", "mu", "lah", "kah"})
+_ALLOWED_SUFFIXES: frozenset[str] = AKHIRAN_DIIZINKAN
 
 
 def display_phrase(phrase: str) -> str:
@@ -211,31 +216,8 @@ class ComplaintPhraseExtractor:
 
     @staticmethod
     def _clause_matches(clause: str, keywords: Sequence[str]) -> bool:
-        """Benar bila klausa memuat salah satu kata penanda aspek.
-
-        Pencocokan dilakukan **per kata**, bukan per substring pada seluruh
-        klausa. Pencocokan substring pernah dipakai dan terbukti salah:
-        kata penanda ``menu`` ikut cocok dengan kata ``menunggu``, sehingga
-        klausa tentang pelayanan masuk ke daftar aspek makanan.
-
-        Akhiran pemilik/keterangan (``-nya``, ``-ku``, ``-mu``, ``-lah``)
-        tetap diizinkan, sehingga ``tempatnya`` dikenali sebagai ``tempat``.
-        """
-        if not keywords:
-            return True
-        tokens = clause.split()
-        padded = f" {clause} "
-        for keyword in keywords:
-            if " " in keyword:
-                if f" {keyword} " in padded:
-                    return True
-                continue
-            for token in tokens:
-                if token == keyword:
-                    return True
-                if token.startswith(keyword) and token[len(keyword) :] in _ALLOWED_SUFFIXES:
-                    return True
-        return False
+        """Benar bila klausa memuat kata penanda aspek; lihat :func:`klausa_cocok`."""
+        return klausa_cocok(clause, keywords)
 
     @staticmethod
     def _filter(

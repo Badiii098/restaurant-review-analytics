@@ -154,3 +154,24 @@ def test_pipeline_reports_missing_labels_clearly(tmp_path) -> None:
     with pytest.raises(PipelineError) as info:
         Pipeline(cfg).load_labels()
     assert "anotasi" in str(info.value).lower() or "label" in str(info.value).lower()
+
+
+def test_klasifikasi_membaca_klausa_aspek(output) -> None:
+    _, result = output
+    proporsi = result.model_info["proporsi_fallback"]
+    assert proporsi
+    assert min(proporsi.values()) < 1.0
+
+
+def test_training_arrays_menyertakan_klausa() -> None:
+    from rra.contracts import TrainingExample
+
+    contoh = [TrainingExample(review_id="a", text="x", aspects=("makanan",),
+                              sentiments={"makanan": "positif"}),
+              TrainingExample(review_id="b", text="y", aspects=("harga",),
+                              sentiments={"harga": "negatif"})]
+    texts, aspects, sentiments, clauses = Pipeline.training_arrays(
+        contoh, {"a": "makanan enak", "b": "harga mahal"},
+        {"a": ("makanan enak",), "b": ("harga mahal",)})
+    assert texts == ["makanan enak", "harga mahal"]
+    assert clauses == [["makanan enak"], ["harga mahal"]]

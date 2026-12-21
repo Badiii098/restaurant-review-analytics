@@ -37,7 +37,8 @@ def main() -> int:
     pipeline = Pipeline(cfg)
     cleaned = pipeline.clean(pipeline.load_reviews())
     lookup = {item.review_id: item.text_clean for item in cleaned}
-    texts, aspects, sentiments = pipeline.training_arrays(pipeline.load_labels(), lookup)
+    texts, aspects, sentiments, clauses = pipeline.training_arrays(
+        pipeline.load_labels(), lookup, {item.review_id: item.clauses for item in cleaned})
 
     names = [str(cfg.get("model.name", "svm"))]
     results: dict[str, object] = {}
@@ -51,7 +52,8 @@ def main() -> int:
             return build_model(local)
 
         report = cross_validate(build, texts, aspects, sentiments,
-                                folds=args.folds, seed=int(cfg.get("project.seed", 42)))
+                                folds=args.folds, seed=int(cfg.get("project.seed", 42)),
+                                clauses=clauses)
 
         gold_path = cfg.path("paths.reference") / "gold_phrases.json"
         if gold_path.exists():

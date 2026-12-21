@@ -7,6 +7,8 @@ kosakata dapat dicatat sebagai perubahan yang dapat ditelusuri.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 # --------------------------------------------------------------------------- #
 # Kata umum yang tidak bermakna bagi klasifikasi aspek
 # --------------------------------------------------------------------------- #
@@ -169,3 +171,47 @@ ASPECT_NOUNS: tuple[str, ...] = (
     "fasilitas", "parkir", "parkiran", "toilet", "wifi", "musala", "mushola",
     "colokan", "charger", "sendok", "tisu", "lift", "escalator",
 )
+
+
+#: Akhiran yang boleh mengikuti kata penanda aspek pada pencocokan klausa.
+AKHIRAN_DIIZINKAN: frozenset[str] = frozenset({"nya", "ku", "mu", "lah", "kah"})
+
+
+def klausa_cocok(klausa: str, kata_kunci: Sequence[str]) -> bool:
+    """Benar bila klausa memuat salah satu kata penanda aspek.
+
+    Pencocokan dilakukan **per kata**, bukan per substring pada seluruh
+    klausa: kata penanda ``menu`` tidak boleh cocok dengan ``menunggu``.
+    Akhiran pemilik/keterangan (``-nya``, ``-ku``, ``-mu``, ``-lah``, ``-kah``)
+    tetap diizinkan, sehingga ``tempatnya`` dikenali sebagai ``tempat``.
+    Kata kunci berupa frasa (memuat spasi) dicocokkan sebagai frasa utuh.
+    """
+    if not kata_kunci:
+        return True
+    tokens = klausa.split()
+    padded = f" {klausa} "
+    for kunci in kata_kunci:
+        if " " in kunci:
+            if f" {kunci} " in padded:
+                return True
+            continue
+        for token in tokens:
+            if token == kunci:
+                return True
+            if token.startswith(kunci) and token[len(kunci):] in AKHIRAN_DIIZINKAN:
+                return True
+    return False
+
+
+def teks_aspek(klausa: Sequence[str], aspek: str, cadangan: str) -> tuple[str, bool]:
+    """Masukan sentimen aspek: gabungan klausa yang memuat penanda aspek (subbab 2.6).
+
+    Mengembalikan ``(teks, fallback)``. Bila tidak ada klausa yang memuat
+    penanda aspek (misalnya aspek dibahas tersirat), ``cadangan`` — seluruh
+    ulasan — dipakai dan ``fallback`` bernilai ``True``.
+    """
+    kunci = ASPECT_KEYWORDS.get(aspek, ())
+    dipilih = [k for k in klausa if k and klausa_cocok(k, kunci)]
+    if dipilih:
+        return " ".join(dipilih), False
+    return cadangan, True

@@ -163,6 +163,7 @@ def cross_validate(
     *,
     folds: int = 10,
     seed: int = 42,
+    clauses: Sequence[Sequence[str]] | None = None,
 ) -> dict[str, Any]:
     """Jalankan validasi silang dan kembalikan rincian per lipatan.
 
@@ -187,8 +188,12 @@ def cross_validate(
             [texts[i] for i in train_index],
             [aspect_labels[i] for i in train_index],
             [sentiment_labels[i] for i in train_index],
+            clauses=[clauses[i] for i in train_index] if clauses is not None else None,
         )
-        predictions = model.predict([texts[i] for i in test_index])
+        predictions = model.predict(
+            [texts[i] for i in test_index],
+            clauses=[clauses[i] for i in test_index] if clauses is not None else None,
+        )
 
         aspect_scores = multilabel_metrics(
             [aspect_labels[i] for i in test_index],

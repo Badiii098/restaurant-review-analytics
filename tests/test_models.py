@@ -185,3 +185,60 @@ def test_svm_handles_aspect_present_in_every_example() -> None:
     predictions = model.predict(texts)
     assert len(predictions) == len(texts)
     assert all(any(i.aspect == "makanan" for i in p.items) for p in predictions)
+
+
+def _data_klausa() -> tuple[list[str], list[list[str]], list[dict[str, str]], list[list[str]]]:
+    baris = [
+        (["makanannya enak"], {"makanan": "positif"}),
+        (["makanannya hambar"], {"makanan": "negatif"}),
+        (["parkirnya susah"], {"fasilitas": "negatif"}),
+        (["parkirnya luas"], {"fasilitas": "positif"}),
+        (["makanannya enak", "parkirnya susah"], {"makanan": "positif", "fasilitas": "negatif"}),
+        (["makanannya hambar", "parkirnya luas"], {"makanan": "negatif", "fasilitas": "positif"}),
+    ] * 3
+    clauses = [list(k) for k, _ in baris]
+    texts = [" ".join(k) for k in clauses]
+    aspects = [list(sent) for _, sent in baris]
+    sentiments = [dict(sent) for _, sent in baris]
+    return texts, aspects, sentiments, clauses
+
+
+@pytest.mark.parametrize("name", MODEL_NAMES)
+def test_sentimen_dibaca_per_klausa(name: str) -> None:
+    texts, aspects, sentiments, clauses = _data_klausa()
+    model = get_model_class(name)().fit(texts, aspects, sentiments, clauses=clauses)
+    (prediksi,) = model.predict(["makanannya enak parkirnya susah"],
+                                clauses=[["makanannya enak", "parkirnya susah"]])
+    hasil = {item.aspect: item.sentiment for item in prediksi.items}
+    assert hasil.get("makanan") == "positif"
+    assert hasil.get("fasilitas") == "negatif"
+
+
+@pytest.mark.parametrize("name", MODEL_NAMES)
+def test_model_tanpa_klausa_tetap_jalan(name: str, small_labels) -> None:
+    texts, aspects, sentiments = small_labels
+    model = get_model_class(name)().fit(texts, aspects, sentiments)
+    AspectSentimentModel.validate(model.predict(texts))
+
+
+@pytest.mark.parametrize("name", MODEL_NAMES)
+def test_proporsi_fallback_dilaporkan(name: str) -> None:
+    texts, aspects, sentiments, clauses = _data_klausa()
+    model = get_model_class(name)().fit(texts, aspects, sentiments, clauses=clauses)
+    model.predict(["makanannya enak", "rasanya biasa"], clauses=[["makanannya enak"], ["rasanya biasa"]])
+    proporsi = model.describe()["proporsi_fallback"]
+    assert set(proporsi) <= set(ASPECTS)
+    assert all(0.0 <= v <= 1.0 for v in proporsi.values())
+
+
+@pytest.mark.parametrize("name", MODEL_NAMES)
+def test_artefak_versi_lama_ditolak_dengan_pesan(name: str, small_labels, tmp_path) -> None:
+    import joblib
+
+    texts, aspects, sentiments = small_labels
+    path = get_model_class(name)().fit(texts, aspects, sentiments).save(tmp_path / "m.joblib")
+    isi = joblib.load(path)
+    isi["artifact_version"] = 1
+    joblib.dump(isi, path)
+    with pytest.raises(ValueError, match="Versi artefak"):
+        get_model_class(name).load(path)

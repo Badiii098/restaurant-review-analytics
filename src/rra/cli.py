@@ -238,11 +238,12 @@ def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
 
     if args.save_model:
         model = pipeline.build_model_instance()
-        texts, aspects, sentiments = pipeline.training_arrays(
+        texts, aspects, sentiments, clauses = pipeline.training_arrays(
             pipeline.load_labels(),
             {item.review_id: item.text_clean for item in output.clean_reviews},
+            {item.review_id: item.clauses for item in output.clean_reviews},
         )
-        model.fit(texts, aspects, sentiments)
+        model.fit(texts, aspects, sentiments, clauses=clauses)
         target = cfg.path("paths.artifacts") / f"model_{model.name}.joblib"
         target.parent.mkdir(parents=True, exist_ok=True)
         model.save(target)
@@ -277,7 +278,8 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
     cleaned = pipeline.clean(reviews)
     examples = pipeline.load_labels()
     lookup = {item.review_id: item.text_clean for item in cleaned}
-    texts, aspects, sentiments = pipeline.training_arrays(examples, lookup)
+    texts, aspects, sentiments, clauses = pipeline.training_arrays(
+        examples, lookup, {item.review_id: item.clauses for item in cleaned})
     sumber = sumber_label(cfg)
     print(f"Sampel berlabel: {len(texts)} · lipatan: {folds} · sumber label: {sumber}")
     if sumber == "pilot":
@@ -301,7 +303,7 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
             return build_model(local)
 
         report = cross_validate(build, texts, aspects, sentiments, folds=folds,
-                                seed=int(cfg.get("project.seed", 42)))
+                                seed=int(cfg.get("project.seed", 42)), clauses=clauses)
         report["sumber_label"] = sumber
         report["n_label"] = len(texts)
         results[name] = report
