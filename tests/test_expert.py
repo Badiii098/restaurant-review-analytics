@@ -4,8 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from rra.analysis.expert import spearman_per_restaurant, top1_agreement
-from rra.analysis.expert import uji_median_rho as uji_median
+from rra.analysis.expert import (
+    kendall_w_dua,
+    spearman_per_restaurant,
+    top1_agreement,
+    uji_tanda,
+    uji_tanda_berpasangan,
+    urutan_gabungan,
+)
 
 pytestmark = pytest.mark.kasus("U-08")
 
@@ -23,21 +29,74 @@ def test_restoran_tanpa_urutan_pakar_atau_tidak_terdefinisi_bernilai_none() -> N
     assert rho == {"r01": None, "r02": None}
 
 
-def test_median_tinggi_menolak_h0() -> None:
-    hasil = uji_median([0.9] * 9 + [0.8])
-    assert hasil["n"] == 10
+def test_uji_tanda_delapan_dari_delapan() -> None:
+    hasil = uji_tanda([0.7] * 8)
+    assert hasil["s"] == 8
+    assert hasil["p"] == pytest.approx(0.00390625)
     assert hasil["tolak_h0"] is True
-    assert hasil["p"] < 0.05
 
 
-def test_median_rendah_tidak_menolak_h0() -> None:
-    hasil = uji_median([0.3] * 9 + [0.2])
+def test_uji_tanda_tujuh_dari_delapan_tolak() -> None:
+    hasil = uji_tanda([0.7] * 7 + [0.1])
+    assert hasil["p"] == pytest.approx(0.03515625)
+    assert hasil["tolak_h0"] is True
+
+
+def test_uji_tanda_enam_dari_delapan_tidak_tolak() -> None:
+    hasil = uji_tanda([0.7] * 6 + [0.1, 0.2])
+    assert hasil["p"] == pytest.approx(0.14453125)
     assert hasil["tolak_h0"] is False
 
 
-def test_nilai_none_dikeluarkan_dari_uji() -> None:
-    hasil = uji_median([0.9] * 9 + [0.8, None])
-    assert hasil["n"] == 10
+def test_rho_tepat_ambang_dan_none_dikeluarkan() -> None:
+    hasil = uji_tanda([0.6, None, 0.7, 0.8])
+    assert hasil["n"] == 2
+    assert hasil["dikeluarkan"] == 2
+
+
+def test_uji_tanda_tanpa_data() -> None:
+    hasil = uji_tanda([None, None])
+    assert hasil["n"] == 0 and hasil["p"] is None and hasil["tolak_h0"] is False
+
+
+def test_berpasangan_selisih_nol_dikeluarkan() -> None:
+    hasil = uji_tanda_berpasangan({"a": 0.9, "b": 0.5}, {"a": 0.9, "b": 0.5})
+    assert hasil["n"] == 0
+    assert hasil["p"] is None
+    assert hasil["tolak_h0"] is False
+
+
+def test_berpasangan_komposit_lebih_baik() -> None:
+    komposit = {k: 0.9 for k in "abcdefgh"}
+    volume = {k: 0.3 for k in "abcdefgh"}
+    hasil = uji_tanda_berpasangan(komposit, volume)
+    assert hasil["s"] == 8
+    assert hasil["p"] == pytest.approx(0.00390625)
+    assert hasil["median_selisih"] == pytest.approx(0.6)
+
+
+def test_berpasangan_restoran_tanpa_rho_dilewati() -> None:
+    hasil = uji_tanda_berpasangan({"a": 0.9, "b": None}, {"a": 0.3, "b": 0.2, "c": 0.1})
+    assert hasil["n"] == 1
+
+
+def test_kendall_w_dua_identik_dan_terbalik() -> None:
+    assert kendall_w_dua(URUT, URUT) == pytest.approx(1.0)
+    assert kendall_w_dua(URUT, URUT[::-1]) == pytest.approx(0.0)
+
+
+def test_urutan_gabungan_seri_dipecah_praktisi() -> None:
+    praktisi = ["harga", "makanan", "pelayanan", "suasana", "fasilitas"]
+    akademisi = ["makanan", "harga", "pelayanan", "suasana", "fasilitas"]
+    assert urutan_gabungan(praktisi, akademisi) == praktisi
+
+
+def test_urutan_gabungan_rata_rata_peringkat() -> None:
+    praktisi = ["harga", "makanan", "pelayanan", "suasana", "fasilitas"]
+    akademisi = ["makanan", "pelayanan", "fasilitas", "suasana", "harga"]
+    # rata-rata: makanan 1.5, harga 3, pelayanan 2.5, suasana 4, fasilitas 4
+    assert urutan_gabungan(praktisi, akademisi) == [
+        "makanan", "pelayanan", "harga", "suasana", "fasilitas"]
 
 
 def test_kesesuaian_peringkat_pertama() -> None:

@@ -10,7 +10,7 @@ from statistics import mean, stdev
 
 from scipy.stats import ttest_1samp
 
-from rra.analysis.expert import uji_median_rho
+from rra.analysis.expert import uji_tanda
 from rra.requirements import Katalog, persen_terlacak
 
 ALPHA = 0.05
@@ -79,8 +79,8 @@ def uji_h3(laporan_pakar: dict | None) -> dict:
     if laporan_pakar is None:
         return _belum(3, "isi data/reference/urutan_pakar.csv, lalu jalankan "
                          "python scripts/uji_pakar.py --pakar data/reference/urutan_pakar.csv")
-    uji = uji_median_rho(laporan_pakar["rho_per_restoran"].values(), threshold=AMBANG_RHO, alpha=ALPHA)
+    uji = uji_tanda(laporan_pakar["rho_per_restoran"].values(), threshold=AMBANG_RHO, alpha=ALPHA)
     return {**_dasar(3), "p": uji["p"],
-            "statistik": {"n": uji["n"], "median_rho": uji["median"], "w": uji["statistik"],
+            "statistik": {"n": uji["n"], "median_rho": uji["median"], "s": uji["s"],
                           "kesesuaian_peringkat_1": laporan_pakar.get("kesesuaian_peringkat_1")},
             "tolak_h0": bool(uji["tolak_h0"])}

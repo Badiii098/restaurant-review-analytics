@@ -7,7 +7,7 @@ Langkah:
 3. Bandingkan dengan urutan pakar pada ``data/reference/urutan_pakar.csv``
    (kolom: restoran, aspek, peringkat_pakar; 1 = paling mendesak).
    Nilai ``restoran`` harus sama dengan kolom ``restaurant`` pada data/raw/reviews.csv.
-4. Tulis ρ per restoran, median, uji Wilcoxon, dan kesesuaian peringkat 1.
+4. Tulis ρ per restoran, median, uji tanda, dan kesesuaian peringkat 1.
 
 Contoh::
 
@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from rra.analysis.expert import (  # noqa: E402
     spearman_per_restaurant,
     top1_agreement,
-    uji_median_rho,
+    uji_tanda,
 )
 from rra.config import Config  # noqa: E402
 from rra.decision.per_restoran import keputusan_per_restoran  # noqa: E402
@@ -75,7 +75,7 @@ def main() -> int:
     sistem = peringkat_sistem(Pipeline(cfg))
     pakar = baca_pakar(pakar_path)
     rhos = spearman_per_restaurant(sistem, pakar)
-    uji = uji_median_rho(rhos.values())
+    uji = uji_tanda(rhos.values())
     laporan = {"rho_per_restoran": rhos, "uji_median": uji,
                "kesesuaian_peringkat_1": top1_agreement(sistem, pakar),
                "peringkat_sistem": sistem}

@@ -4,10 +4,20 @@ Per restoran, urutan lima aspek dari sistem dibandingkan dengan urutan dari
 pakar memakai korelasi peringkat Spearman. Dengan hanya lima aspek, uji per
 restoran hampir tidak bermakna: pada uji dua sisi α = 0,05 hanya ρ = 1,0 yang
 signifikan (p = 0,017), sedangkan ρ = 0,9 belum (p = 0,083). Karena itu keputusan
-diambil pada tingkat seluruh restoran: median ρ diuji
-terhadap ambang 0,60 dengan uji peringkat bertanda Wilcoxon satu sisi.
+diambil pada tingkat seluruh restoran: median ρ diuji terhadap ambang 0,60
+dengan uji tanda satu sampel satu sisi (proposal subbab 2.14). Uji peringkat
+bertanda Wilcoxon tidak dipakai karena menguji pseudo-median dan
+mengandaikan sebaran selisih yang simetris; uji tanda menguji median langsung.
 
 H0: median ρ ≤ 0,60. H1: median ρ > 0,60.
+
+Statistik S = banyaknya restoran dengan ρᵢ > 0,60; ρᵢ tepat 0,60 dikeluarkan.
+p = Σₖ₌ₛⁿ C(n, k)·(1/2)ⁿ. Uji yang sama dipakai berpasangan untuk menilai nilai
+tambah skor komposit terhadap urutan volume keluhan saja.
+
+Dua pakar (praktisi dan akademisi) digabung dengan rata-rata peringkat per
+aspek; seri dipecah dengan urutan pakar praktisi. Kesepakatan antarpakar diukur
+dengan Kendall W, yang untuk dua penilai sama dengan (1 + ρ)/2.
 """
 
 from __future__ import annotations
@@ -16,7 +26,7 @@ import math
 from statistics import median
 from typing import Iterable, Mapping, Sequence
 
-from scipy.stats import spearmanr, wilcoxon
+from scipy.stats import binom, spearmanr
 
 
 def _rho(sistem: Sequence[str], pakar: Sequence[str]) -> float | None:
@@ -35,18 +45,56 @@ def spearman_per_restaurant(
             for kode, urut in system.items()}
 
 
-def uji_median_rho(rhos: Iterable[float | None], threshold: float = 0.60,
-                   alpha: float = 0.05) -> dict:
-    """Wilcoxon satu sampel satu sisi: apakah median ρ melebihi ``threshold``."""
-    nilai = [float(r) for r in rhos if r is not None]
-    selisih = [r - threshold for r in nilai]
-    if not nilai or all(d == 0 for d in selisih):
-        return {"n": len(nilai), "median": median(nilai) if nilai else None,
-                "statistik": None, "p": None, "tolak_h0": False}
-    hasil = wilcoxon(selisih, alternative="greater")
-    p = float(hasil.pvalue)
-    return {"n": len(nilai), "median": round(median(nilai), 4),
-            "statistik": float(hasil.statistic), "p": round(p, 6), "tolak_h0": p < alpha}
+def _p_tanda(s: int, n: int) -> float:
+    """p satu sisi uji tanda: P(S ≥ s) dengan S ~ Binomial(n, 0,5)."""
+    return float(binom.sf(s - 1, n, 0.5))
+
+
+def uji_tanda(rhos: Iterable[float | None], threshold: float = 0.60,
+              alpha: float = 0.05) -> dict:
+    """Uji tanda satu sampel satu sisi: apakah median ρ melebihi ``threshold``."""
+    semua = list(rhos)
+    nilai = [float(r) for r in semua if r is not None]
+    dipakai = [r for r in nilai if r != threshold]
+    n = len(dipakai)
+    s = sum(r > threshold for r in dipakai)
+    p = _p_tanda(s, n) if n else None
+    return {"n": n, "s": s, "median": round(median(nilai), 4) if nilai else None,
+            "p": round(p, 8) if p is not None else None,
+            "tolak_h0": p is not None and p < alpha,
+            "dikeluarkan": len(semua) - n}
+
+
+def uji_tanda_berpasangan(rho_a: Mapping[str, float | None],
+                          rho_b: Mapping[str, float | None],
+                          alpha: float = 0.05) -> dict:
+    """Uji tanda berpasangan satu sisi: apakah median (ρ_a − ρ_b) > 0.
+
+    Hanya restoran yang punya kedua nilai ρ yang dipakai; selisih nol dikeluarkan.
+    """
+    selisih = [float(rho_a[k]) - float(rho_b[k]) for k in rho_a
+               if rho_a.get(k) is not None and rho_b.get(k) is not None]
+    dipakai = [d for d in selisih if d != 0]
+    n = len(dipakai)
+    s = sum(d > 0 for d in dipakai)
+    p = _p_tanda(s, n) if n else None
+    return {"n": n, "s": s,
+            "median_selisih": round(median(selisih), 4) if selisih else None,
+            "p": round(p, 8) if p is not None else None,
+            "tolak_h0": p is not None and p < alpha}
+
+
+def kendall_w_dua(urut_1: Sequence[str], urut_2: Sequence[str]) -> float | None:
+    """Kendall W untuk dua penilai: W = (1 + ρ)/2; ``None`` bila ρ tak terdefinisi."""
+    rho = _rho(list(urut_1), list(urut_2))
+    return None if rho is None else (1.0 + rho) / 2.0
+
+
+def urutan_gabungan(praktisi: Sequence[str], akademisi: Sequence[str]) -> list[str]:
+    """Urutkan aspek menurut rata-rata peringkat kedua pakar; seri dipecah praktisi."""
+    praktisi, akademisi = list(praktisi), list(akademisi)
+    return sorted(praktisi, key=lambda a: ((praktisi.index(a) + akademisi.index(a)) / 2,
+                                           praktisi.index(a)))
 
 
 def top1_agreement(system: Mapping[str, Sequence[str]],
