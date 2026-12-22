@@ -29,10 +29,11 @@ export interface Data extends Belum {
               ditetapkan: boolean; restoran: SampelRestoran[]; target_total: number; langkah: string };
   ulasan: { total: number; per_restoran: Record<string, number>; rating: Record<string, number>; tahun: Record<string, number> };
 }
-export interface KappaTingkat { tingkat: string; n: number; kappa: number; tafsiran: string; kesepakatan_teramati?: number }
+export interface KappaRingkas { n: number; kappa: number; tafsiran: string; kesepakatan_teramati: number }
 export interface Anotasi extends Belum {
   target: number; berlabel: number; progres: number;
-  kappa?: { aspek: KappaTingkat; sentimen: KappaTingkat };
+  kappa?: { metode: string; kategori: string[]; n_ulasan: number;
+            keseluruhan: KappaRingkas; per_aspek: Record<string, KappaRingkas> };
 }
 export interface Kebutuhan { kode: string; uraian: string; kriteria: string; kasus: string[] }
 export interface Kasus { kode: string; nama: string; tingkat: string; jenis: string; kritis: boolean;
@@ -78,7 +79,7 @@ export interface RestoranPrioritas {
   id: string; kode: string | null; nama: string; kota: string; kategori: string;
   n_ulasan: number; prioritas: Prioritas[];
 }
-/** Peringkat aspek per restoran. `sumber_label` = "pilot" berarti angka model belum final. */
+/** Peringkat aspek per restoran. `sumber_label` mencatat asal label yang melatih model. */
 export interface PrioritasRestoran extends Belum {
   run: { run_id: number; created_at: string; model_name: string; n_reviews: number;
          weights: Record<string, number> } | null;

@@ -18,8 +18,7 @@ def simpan_iterasi(laporan: dict, nomor: int, catatan: str, folder: Path, *,
                    n_label: int | None = None) -> Path:
     """Simpan catatan iterasi.
 
-    ``sumber_label`` = ``"pilot"`` menandai Macro-F1 yang dihitung dari label
-    pilot (satu anotator, ~120 ulasan); angka itu bukan hasil Bab IV.
+    ``sumber_label`` mencatat asal label yang melatih model (``"final"``).
     """
     if nomor < 1:
         raise ValueError("Nomor iterasi dimulai dari 1.")

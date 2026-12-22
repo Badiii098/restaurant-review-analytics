@@ -181,7 +181,7 @@ def cmd_sample_data(args: argparse.Namespace, cfg: Config) -> int:
 
 
 def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
-    from rra.pipeline import PERINGATAN_PILOT, Pipeline, sumber_label  # noqa: PLC0415
+    from rra.pipeline import Pipeline  # noqa: PLC0415
     from rra.report.report import ReportWriter, coverage_frame  # noqa: PLC0415
     from rra.storage.repository import ResultRepository  # noqa: PLC0415
 
@@ -190,8 +190,6 @@ def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
     decision = output.decision
     assert decision is not None
 
-    if sumber_label(cfg) == "pilot":
-        print(f"PERINGATAN: {PERINGATAN_PILOT}")
     print(f"Komponen model aktif   : {output.model_name}")
     print(f"Ulasan dianalisis      : {output.n_reviews}")
     print()
@@ -224,6 +222,8 @@ def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
                       f"skor {baris['priority'] * 100:5.1f} / 100 ({baris['n_reviews']} ulasan)")
         print()
     print(f"Hasil disimpan pada basis data: {cfg.path('paths.db_path')} (run_id={run_id})")
+    print(f"Angka data Bab IV (korelasi Volume-Keragaman, ulasan tanpa aspek, keluhan bintang 3-5): "
+          f"{cfg.path('paths.reports') / 'temuan_bab4.json'}")
 
     if not args.no_report:
         writer = ReportWriter(cfg.path("paths.reports"))
@@ -270,7 +270,7 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
 
     from rra.evaluate import cross_validate, evaluate_phrase_quality  # noqa: PLC0415
     from rra.models.registry import build_model  # noqa: PLC0415
-    from rra.pipeline import PERINGATAN_PILOT, Pipeline, sumber_label  # noqa: PLC0415
+    from rra.pipeline import Pipeline, sumber_label  # noqa: PLC0415
 
     folds = args.folds if args.folds is not None else int(cfg.get("evaluation.folds", 5))
     pipeline = Pipeline(cfg)
@@ -284,8 +284,6 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
     groups = [restoran[e.review_id] for e in examples if lookup.get(e.review_id)]
     sumber = sumber_label(cfg)
     print(f"Sampel berlabel: {len(texts)} · lipatan: {folds} · sumber label: {sumber}")
-    if sumber == "pilot":
-        print(f"PERINGATAN: {PERINGATAN_PILOT}")
     print()
 
     names = [str(cfg.get("model.name", "svm"))]
@@ -315,6 +313,11 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
               f"± {summary['aspect_macro_f1_std']:.4f}")
         print(f"[{name}] F1-makro sentimen  : {summary['sentiment_macro_f1_mean']:.4f} "
               f"± {summary['sentiment_macro_f1_std']:.4f}")
+        campuran = summary.get("ulasan_campuran") or {}
+        if campuran.get("n_ulasan"):
+            print(f"[{name}] Ulasan campuran ({campuran['n_ulasan']}): F1-makro sentimen "
+                  f"klausa {campuran['macro_f1_masukan_klausa']:.4f} · "
+                  f"seluruh ulasan {campuran['macro_f1_masukan_seluruh_ulasan']:.4f}")
 
         # Ketepatan peringkat frasa keluhan (Precision@K)
         gold_path = cfg.path("paths.reference") / "gold_phrases.json"
@@ -370,7 +373,10 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
     from rra.pipeline import Pipeline  # noqa: PLC0415
 
     print(f"Mengukur kinerja non-fungsional ({args.repeat} pengulangan)…")
+    from rra.kinerja import CARA_PEMBERSIHAN, bersihkan_cache
+
     for attempt in range(1, int(args.repeat) + 1):
+        bersihkan_cache()          # proposal Tabel 3.4: cache dibersihkan antar-ulangan
         pipeline = Pipeline(cfg)
         started = time.perf_counter()
         output = pipeline.run()
@@ -388,6 +394,7 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
     inference_values = [row["05_klasifikasi"] for row in rows]
     summary = {
         "n_pengulangan": measured,
+        "cache_dibersihkan": CARA_PEMBERSIHAN,
         "n_ulasan": n_reviews_last,
         "total_detik_rata_rata": round(_stat.mean(elapsed_values), 4),
         "total_detik_sd": round(_stat.stdev(elapsed_values), 4) if len(elapsed_values) > 1 else 0.0,

@@ -70,15 +70,8 @@ def test_cli_evaluate_menulis_iterasi(tmp_path: Path) -> None:
     assert set(isi["per_aspek_f1"]) == {"makanan", "pelayanan", "harga", "suasana", "fasilitas"}
 
 
-def test_iterasi_menandai_label_pilot(tmp_path: Path) -> None:
-    berkas = simpan_iterasi(LAPORAN, 1, "pilot", tmp_path, data_contoh=False, commit=None,
-                            sumber_label="pilot", n_label=120)
-    isi = json.loads(berkas.read_text(encoding="utf-8"))
-    assert (isi["sumber_label"], isi["n_label"]) == ("pilot", 120)
-
-
-def test_alur_label_pilot_dari_templat_sampai_iterasi(tmp_path: Path) -> None:
-    """Templat pilot berstrata → diisi → labels_pilot.csv → evaluate --override pilot."""
+def test_alur_anotasi_proposal_dari_templat_sampai_label(tmp_path: Path) -> None:
+    """Proposal 3.1.4: 500 ulasan peneliti (100 pilot) + 100 anotator kedua → κ → labels.csv."""
     import os
     import subprocess
     import sys
@@ -86,48 +79,56 @@ def test_alur_label_pilot_dari_templat_sampai_iterasi(tmp_path: Path) -> None:
     import pandas as pd
 
     from conftest import make_project
-    from rra.config import Config
-    from rra.pipeline import Pipeline, sumber_label
 
     root_repo = Path(__file__).resolve().parents[1]
-    root = make_project(tmp_path, n_reviews=200)
+    root = make_project(tmp_path, n_reviews=700)
     env = dict(os.environ, PYTHONPATH=str(root_repo / "src"))
     skrip = root_repo / "scripts"
+    referensi = root / "data" / "reference"
 
     def jalankan(*perintah: str) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, *perintah], env=env, capture_output=True,
                               text=True, timeout=900)
 
-    hasil = jalankan(str(skrip / "make_annotation_template.py"), "--root", str(root), "--pilot", "60")
+    hasil = jalankan(str(skrip / "make_annotation_template.py"), "--root", str(root))
     assert hasil.returncode == 0, hasil.stderr
-    templat = root / "data" / "reference" / "pilot" / "anotasi_pilot.csv"
-    kerja = pd.read_csv(templat, dtype=str)
-    assert len(kerja) == 60 and kerja["review_id"].is_unique
+    satu = pd.read_csv(referensi / "anotator_1.csv", dtype=str)
+    dua = pd.read_csv(referensi / "anotator_2.csv", dtype=str)
+    assert len(satu) == 500 and satu["review_id"].is_unique
+    assert (satu["pilot"] == "1").sum() == 100
+    assert len(dua) == 100 and set(dua["review_id"]) <= set(satu["review_id"])
     ulasan = pd.read_csv(root / "data" / "raw" / "reviews.csv", dtype=str)
     proporsi = ulasan["restaurant"].value_counts(normalize=True)
-    assert (kerja["restaurant"].value_counts() - proporsi * 60).abs().max() <= 1
-    # templat yang sudah diisi tidak boleh tertimpa
-    assert jalankan(str(skrip / "make_annotation_template.py"), "--root", str(root),
-                    "--pilot", "60").returncode == 1
+    assert (satu["restaurant"].value_counts() - proporsi * 500).abs().max() <= 1
+    # berkas kerja yang sudah ada tidak boleh tertimpa
+    assert jalankan(str(skrip / "make_annotation_template.py"), "--root", str(root)).returncode == 1
 
-    # isi templat dengan label sintetis (berperan sebagai anotator pilot)
-    sintetis = pd.read_csv(root / "data" / "reference" / "labels.csv", dtype=str)
-    terisi = kerja[["review_id", "text"]].merge(
-        sintetis[["review_id", "aspect", "sentiment"]], on="review_id")
-    terisi.to_csv(templat, index=False)
-    hasil = jalankan(str(skrip / "merge_labels.py"), "--root", str(root), "--pilot")
+    # isi dengan label sintetis; anotator kedua berbeda pada satu pasangan
+    sintetis = pd.read_csv(referensi / "labels.csv", dtype=str)
+    isi_1 = satu[["review_id", "pilot", "text"]].merge(
+        sintetis[["review_id", "aspect", "sentiment"]], on="review_id", how="left").fillna("")
+    isi_2 = dua[["review_id", "text"]].merge(
+        sintetis[["review_id", "aspect", "sentiment"]], on="review_id", how="left").fillna("")
+    ubah = isi_2.index[isi_2["aspect"] != ""][0]
+    isi_2.loc[ubah, "sentiment"] = "netral" if isi_2.loc[ubah, "sentiment"] != "netral" else "positif"
+    isi_1.to_csv(referensi / "anotator_1.csv", index=False)
+    isi_2.to_csv(referensi / "anotator_2.csv", index=False)
+
+    hasil = jalankan(str(skrip / "compute_kappa.py"), "--first", str(referensi / "anotator_1.csv"),
+                     "--second", str(referensi / "anotator_2.csv"),
+                     "--out", str(root / "reports" / "kappa.json"))
     assert hasil.returncode == 0, hasil.stderr
-    pilot = pd.read_csv(root / "data" / "reference" / "labels_pilot.csv", dtype=str)
-    assert set(pilot["review_id"]) <= set(kerja["review_id"])
+    kappa = json.loads((root / "reports" / "kappa.json").read_text(encoding="utf-8"))
+    assert kappa["n_ulasan"] == 100 and kappa["keseluruhan"]["n"] == 500
 
-    cfg = Config.load(root=root, override="config/pilot.yaml")
-    assert sumber_label(cfg) == "pilot"
-    assert {e.review_id for e in Pipeline(cfg).load_labels()} == set(pilot["review_id"])
-
-    hasil = jalankan("-m", "rra.cli", "--root", str(root), "--override", "config/pilot.yaml",
-                     "evaluate", "--folds", "2", "--iterasi", "1", "--catatan", "label pilot")
+    hasil = jalankan(str(skrip / "pilot_sebaran.py"), "--root", str(root))
     assert hasil.returncode == 0, hasil.stderr
-    assert "label pilot" in hasil.stdout and "PERINGATAN" in hasil.stdout
-    isi = json.loads((root / "reports" / "iterasi" / "iterasi-1.json").read_text(encoding="utf-8"))
-    assert isi["sumber_label"] == "pilot"
-    assert isi["n_label"] == pilot["review_id"].nunique()
+    pilot = json.loads((root / "reports" / "pilot_sebaran.json").read_text(encoding="utf-8"))
+    assert pilot["n_pilot"] == 100 and pilot["n_total"] == 500
+
+    hasil = jalankan(str(skrip / "merge_labels.py"), "--root", str(root))
+    assert hasil.returncode == 0, hasil.stderr
+    label = pd.read_csv(referensi / "labels.csv", dtype=str)
+    assert set(label["review_id"]) <= set(satu["review_id"])          # hanya label peneliti
+    pertentangan = pd.read_csv(referensi / "pertentangan.csv", dtype=str)
+    assert len(pertentangan) == 1

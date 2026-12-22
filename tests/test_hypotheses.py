@@ -165,8 +165,9 @@ def test_langkah_tanpa_sintaks_khusus_bash() -> None:
         assert "PYTHONPATH=" not in h["langkah"] and "&&" not in h["langkah"]
 
 
-def test_prasyarat_rm3_membaca_kappa_aspek_dan_sentimen() -> None:
-    kappa = {"aspek": {"kappa": 0.78}, "sentimen": {"kappa": 0.72}}
+def test_prasyarat_rm3_membaca_kappa_keseluruhan_empat_kategori() -> None:
+    kappa = {"keseluruhan": {"kappa": 0.72},
+             "per_aspek": {"makanan": {"kappa": 0.9}, "fasilitas": {"kappa": 0.5}}}
     iterasi = [{"ringkasan": {"aspect_macro_f1_mean": 0.6}},
                {"ringkasan": {"aspect_macro_f1_mean": 0.81, "sentiment_macro_f1_mean": 0.74}}]
     assert prasyarat_rm3(kappa, iterasi) == {"kappa": 0.72, "aspek_macro_f1": 0.81,

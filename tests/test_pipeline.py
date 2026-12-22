@@ -144,6 +144,7 @@ def test_pipeline_reports_missing_data_clearly(tmp_path) -> None:
 def test_pipeline_reports_missing_labels_clearly(tmp_path) -> None:
     """Data ulasan ada, label tidak — pesan galat harus menuntun pengguna."""
     from conftest import make_project
+
     from rra.config import Config
 
     root = make_project(tmp_path / "proyek", n_reviews=40, seed=3)
@@ -190,3 +191,58 @@ def test_ulasan_berlabel_memakai_label_anotasi(output) -> None:
         dicek += 1
     assert dicek > 0
     assert result.n_label_dipakai == dicek
+
+
+# --- Angka data Bab IV yang dijanjikan proposal (subbab 1.1, 2.7, 3.1.3) ---------------
+import json as _json  # noqa: E402
+
+import pandas as _pd  # noqa: E402
+
+from rra.analysis import temuan  # noqa: E402
+from rra.contracts import AspectSentiment as _AS  # noqa: E402
+from rra.contracts import Prediction as _Pred  # noqa: E402
+
+
+def test_korelasi_volume_keragaman_gabungan_dan_per_restoran() -> None:
+    baris = [{"restaurant": r, "n_negative": n, "n_phrases": n * 2}
+             for r in ("A", "B") for n in (1, 2, 3, 4, 5)]
+    hasil = temuan.korelasi_volume_keragaman(baris)
+    assert hasil["n_pasangan"] == 10
+    assert hasil["gabungan"] == 1.0 and hasil["per_restoran"] == {"A": 1.0, "B": 1.0}
+    # nilai konstan: korelasi tidak terdefinisi, bukan galat
+    assert temuan.korelasi_volume_keragaman(
+        [{"restaurant": "A", "n_negative": 1, "n_phrases": 0}] * 5)["gabungan"] is None
+
+
+def test_ulasan_tanpa_aspek_dicatat() -> None:
+    prediksi = [_Pred("a", [_AS("makanan", "positif", 0.9)]), _Pred("b", [])]
+    assert temuan.tanpa_aspek_klasifikasi(prediksi) == {"n_ulasan": 2, "tanpa_aspek": 1, "proporsi": 0.5}
+    anotasi = _pd.DataFrame({"review_id": ["a", "a", "b", "c"],
+                            "aspect": ["makanan", "harga", "", ""]})
+    assert temuan.tanpa_aspek_anotasi(anotasi)["tanpa_aspek"] == 2
+
+
+def test_keluhan_pada_ulasan_bintang_3_5() -> None:
+    label = _pd.DataFrame({"review_id": ["a", "a", "b", "c"],
+                          "aspect": ["makanan", "fasilitas", "makanan", "pelayanan"],
+                          "sentiment": ["positif", "negatif", "positif", "negatif"]})
+    ulasan = _pd.DataFrame({"review_id": ["a", "b", "c"], "rating": [5, 4, 1]})
+    hasil = temuan.keluhan_bintang_3_5(label, ulasan)
+    assert hasil["ulasan_berlabel_bintang_3_5"] == 2 and hasil["yang_memuat_keluhan"] == 1
+    assert hasil["per_aspek"]["fasilitas"] == {"label_negatif": 1, "dari_bintang_3_5": 1, "proporsi": 1.0}
+    assert hasil["per_aspek"]["pelayanan"]["dari_bintang_3_5"] == 0
+
+
+def test_analisis_menulis_temuan_bab4(tmp_path: Path) -> None:
+    from conftest import make_project
+
+    from rra.config import Config
+    from rra.services import tahap
+
+    root = make_project(tmp_path, n_reviews=120)
+    tahap.analisis(Config.load(root=root))
+    isi = _json.loads((root / "reports" / "temuan_bab4.json").read_text(encoding="utf-8"))
+    assert set(isi) == {"korelasi_volume_keragaman", "tanpa_aspek_klasifikasi",
+                        "tanpa_aspek_anotasi", "keluhan_bintang_3_5"}
+    assert isi["tanpa_aspek_klasifikasi"]["n_ulasan"] == 120
+    assert isi["keluhan_bintang_3_5"] is not None

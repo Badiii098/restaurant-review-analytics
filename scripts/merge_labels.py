@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""Gabungkan berkas anotasi menjadi data berlabel yang dipakai pelatihan.
+"""Gabungkan berkas anotasi menjadi data berlabel (proposal subbab 3.1.4).
 
 Aturan penggabungan:
 
-* Baris dengan ``aspect`` kosong diabaikan.
-* Bila kedua pemberi label menilai ulasan yang sama, yang dipakai adalah
-  penilaian pemberi label pertama; perbedaan tetap tercatat pada berkas
-  ``pertentangan.csv`` agar dapat dibahas pada Bab IV.
-* Bila hanya satu pemberi label menilai, penilaian itu yang dipakai.
+* Label final adalah label peneliti pada ``anotator_1.csv`` (500 ulasan) dan,
+  bila ada, ``tambahan_purposive.csv`` (paling banyak 100 ulasan tambahan
+  purposive hasil pilot sebaran kelas). Baris dengan ``aspect`` kosong berarti
+  aspek tidak dibahas.
+* ``anotator_2.csv`` (100 ulasan) hanya dipakai untuk κ Cohen dan untuk
+  mencatat pertentangan. Setiap pasangan (ulasan, aspek) yang kategorinya
+  berbeda (tidak dibahas, positif, netral, negatif) ditulis ke
+  ``pertentangan.csv`` untuk dibahas bersama; label yang disepakati, atau
+  ditetapkan peneliti dengan alasan yang dicatat, diperbarui pada
+  ``anotator_1.csv`` sebelum skrip ini dijalankan ulang.
 
 Contoh::
 
     python scripts/merge_labels.py
-    python scripts/merge_labels.py --pilot   # label pilot satu anotator → labels_pilot.csv
 """
 
 from __future__ import annotations
@@ -54,80 +58,44 @@ def read_annotations(path: Path, annotator: str) -> pd.DataFrame:
     return frame
 
 
-def gabung_pilot(root: Path, reference: Path) -> int:
-    """Label pilot: satu anotator, tanpa kappa; tujuan dibaca dari config/pilot.yaml."""
-    sumber = reference / "pilot" / "anotasi_pilot.csv"
-    if not sumber.exists():
-        print(f"Berkas pilot belum ada: {sumber}\n"
-              "Jalankan scripts/make_annotation_template.py --pilot 120 lebih dahulu.", file=sys.stderr)
-        return 1
-    frame = read_annotations(sumber, "pilot")
-    if frame.empty:
-        print(f"Belum ada baris berlabel pada {sumber}.", file=sys.stderr)
-        return 1
-    labels = (frame.drop_duplicates(subset=["review_id", "aspect"], keep="first")
-              [["review_id", "text", "aspect", "sentiment"]].reset_index(drop=True))
-    target = Config.load(root=root, override="config/pilot.yaml").path("labels.file")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    labels.to_csv(target, index=False)
-    print(f"Label pilot    : {target}")
-    print(f"Baris label    : {len(labels)} (dari {labels['review_id'].nunique()} ulasan, satu anotator)")
-    print("Kappa tidak dihitung pada label pilot. Angka model dari label ini bukan hasil Bab IV.")
-    print("\nLangkah berikutnya:\n"
-          "  python -m rra.cli evaluate --override config/pilot.yaml --iterasi 1 --catatan \"label pilot\"\n"
-          "  python -m rra.cli run --override config/pilot.yaml")
-    return 0
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=str(ROOT))
-    parser.add_argument("--pilot", action="store_true",
-                        help="Ubah data/reference/pilot/anotasi_pilot.csv menjadi label pilot.")
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
     cfg = Config.load(root=root)
     reference = cfg.path("paths.reference")
-    if args.pilot:
-        return gabung_pilot(root, reference)
 
-    sources = [p for p in (reference / "anotator_1.csv", reference / "anotator_2.csv")
-               if p.exists()]
-    if not sources:
-        print(f"Tidak ada berkas anotasi pada {reference}. "
-              "Jalankan scripts/make_annotation_template.py lebih dahulu.",
+    pertama = reference / "anotator_1.csv"
+    if not pertama.exists():
+        print(f"Tidak ada {pertama}. Jalankan scripts/make_annotation_template.py lebih dahulu.",
               file=sys.stderr)
         return 1
+    sumber = [pertama] + [p for p in (reference / "tambahan_purposive.csv",) if p.exists()]
+    combined = pd.concat([read_annotations(p, p.stem) for p in sumber], ignore_index=True)
 
-    frames = [read_annotations(path, path.stem) for path in sources]
-    combined = pd.concat(frames, ignore_index=True)
+    # Pertentangan dengan anotator kedua dicatat, tidak dibuang diam-diam.
+    kedua = reference / "anotator_2.csv"
+    if kedua.exists():
+        from rra.analysis.agreement import TIDAK_DIBAHAS, kategori_anotator
 
-    # Perbedaan antar-pemberi label dicatat, tidak dibuang diam-diam.
-    pivot = combined.pivot_table(
-        index=["review_id", "aspect"], columns="annotator",
-        values="sentiment", aggfunc="first",
-    ).reset_index()
-    if {"anotator_1", "anotator_2"} <= set(pivot.columns):
-        disagreement = pivot[
-            pivot["anotator_1"].notna() & pivot["anotator_2"].notna()
-            & (pivot["anotator_1"] != pivot["anotator_2"])
-        ]
-        if not disagreement.empty:
+        ulasan_1, kat_1 = kategori_anotator(pertama)
+        ulasan_2, kat_2 = kategori_anotator(kedua)
+        beda = [{"review_id": rid, "aspect": aspek,
+                 "anotator_1": kat_1.get((rid, aspek), TIDAK_DIBAHAS),
+                 "anotator_2": kat_2.get((rid, aspek), TIDAK_DIBAHAS)}
+                for rid in sorted(ulasan_1 & ulasan_2) for aspek in ASPECTS
+                if kat_1.get((rid, aspek), TIDAK_DIBAHAS) != kat_2.get((rid, aspek), TIDAK_DIBAHAS)]
+        if beda:
             path = reference / "pertentangan.csv"
-            disagreement.to_csv(path, index=False)
-            print(f"Pertentangan dicatat: {len(disagreement)} baris → {path}")
+            pd.DataFrame(beda).to_csv(path, index=False)
+            print(f"Pertentangan dicatat: {len(beda)} pasangan (ulasan, aspek) → {path}")
 
-    # Penilaian yang dipakai: anotator_1 bila ada, selain itu anotator_2.
-    if "annotator" in combined.columns:
-        combined["prioritas"] = combined["annotator"].map(
-            {"anotator_1": 0, "anotator_2": 1}
-        ).fillna(2)
-        combined = combined.sort_values("prioritas")
-
+    tanda = combined.assign(tambahan_purposive=combined["annotator"].eq("tambahan_purposive"))
     merged = (
-        combined.drop_duplicates(subset=["review_id", "aspect"], keep="first")
-        [["review_id", "text", "aspect", "sentiment"]]
+        tanda.drop_duplicates(subset=["review_id", "aspect"], keep="first")
+        [["review_id", "text", "aspect", "sentiment", "tambahan_purposive"]]
         .reset_index(drop=True)
     )
 

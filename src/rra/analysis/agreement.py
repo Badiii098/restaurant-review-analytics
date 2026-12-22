@@ -1,7 +1,10 @@
-"""Kesepakatan antar-anotator: κ Cohen untuk aspek dan sentimen.
+"""Kesepakatan antar-anotator: κ Cohen empat kategori (proposal subbab 3.1.4).
 
-Rumus ditulis tanpa pustaka luar agar dapat diperiksa langsung. Tafsiran
-mengikuti Landis & Koch (1977).
+Setiap pasangan (ulasan, aspek) pada ulasan yang dilabeli kedua anotator diberi
+satu dari empat kategori — tidak dibahas, positif, netral, atau negatif — lalu
+kesepakatannya diukur dengan κ Cohen (persamaan 2.7), dilaporkan secara
+keseluruhan dan untuk setiap aspek. Rumus ditulis tanpa pustaka luar agar dapat
+diperiksa langsung. Tafsiran mengikuti Landis & Koch (1977).
 """
 
 from __future__ import annotations
@@ -10,19 +13,26 @@ from pathlib import Path
 
 import pandas as pd
 
-from rra.contracts import ASPECTS
+from rra.contracts import ASPECTS, SENTIMENTS
+
+#: Kategori untuk aspek yang tidak dibahas sebuah ulasan.
+TIDAK_DIBAHAS = "tidak dibahas"
+KATEGORI = (TIDAK_DIBAHAS, *SENTIMENTS)
 
 
 def interpret(value: float) -> str:
-    if value >= 0.81:
-        return "sangat kuat"
-    if value >= 0.61:
-        return "kuat"
-    if value >= 0.41:
+    """Tafsiran κ menurut Landis & Koch (1977)."""
+    if value < 0:
+        return "buruk"
+    if value > 0.80:
+        return "hampir sempurna"
+    if value > 0.60:
+        return "substansial"
+    if value > 0.40:
         return "sedang"
-    if value >= 0.21:
+    if value > 0.20:
         return "cukup"
-    return "lemah"
+    return "sedikit"
 
 
 def cohen_kappa(first: pd.Series, second: pd.Series) -> float:
@@ -51,97 +61,60 @@ def cohen_kappa(first: pd.Series, second: pd.Series) -> float:
     return (observed - expected) / (1.0 - expected)
 
 
-def compare(first_path: Path, second_path: Path, level: str) -> dict:
-    """Bandingkan penilaian dua pemberi label pada satu tingkat.
+def kategori_anotator(path: Path) -> tuple[set[str], dict[tuple[str, str], str]]:
+    """Baca berkas anotator: himpunan ulasan dan kategori setiap (ulasan, aspek)."""
+    frame = pd.read_csv(path, dtype=str).fillna("")
+    hilang = {"review_id", "aspect", "sentiment"} - set(frame.columns)
+    if hilang:
+        raise ValueError(f"Kolom {sorted(hilang)} tidak ada pada {path}")
+    ulasan = {rid.strip() for rid in frame["review_id"] if rid.strip()}
+    kategori: dict[tuple[str, str], str] = {}
+    for baris in frame.itertuples(index=False):
+        rid = str(baris.review_id).strip()
+        aspek = str(baris.aspect).strip().lower()
+        sentimen = str(baris.sentiment).strip().lower()
+        if not aspek:
+            continue
+        if aspek not in ASPECTS:
+            raise ValueError(f"Aspek '{aspek}' ({rid}) di luar taksonomi pada {path}")
+        if sentimen not in SENTIMENTS:
+            raise ValueError(f"Sentimen '{sentimen}' ({rid}, {aspek}) tidak sah pada {path}")
+        lama = kategori.get((rid, aspek))
+        if lama is not None and lama != sentimen:
+            raise ValueError(f"Ulasan {rid} aspek {aspek} berlabel ganda berbeda pada {path}")
+        kategori[(rid, aspek)] = sentimen
+    return ulasan, kategori
 
-    Dua tingkat dibandingkan dengan cara yang **berbeda**, karena keduanya
-    mengukur hal yang berbeda:
 
-    * **Aspek** — diukur sebagai penandaan (ada/tidak ada) untuk setiap
-      pasangan ``(review_id, aspect)``. Setiap aspek dari seluruh taksonomi
-      menjadi satu pengamatan, termasuk aspek yang tidak disebut. Bila
-      perbandingan dilakukan hanya atas baris yang tertulis, penggabungan
-      pada ``review_id`` akan memasangkan aspek yang berbeda-beda (ulasan
-      dengan tiga aspek menghasilkan perkalian baris), dan nilai κ menjadi
-      keliru rendah tanpa alasan yang nyata.
-    * **Sentimen** — diukur hanya atas pasangan ``(review_id, aspect)`` yang
-      **keduanya** beri label, sebab sentimen hanya bermakna bila aspeknya
-      sama.
-    """
-    first = pd.read_csv(first_path, dtype=str).fillna("")
-    second = pd.read_csv(second_path, dtype=str).fillna("")
-
-    for frame, path in ((first, first_path), (second, second_path)):
-        missing = {"review_id", "aspect", "sentiment"} - set(frame.columns)
-        if missing:
-            raise ValueError(f"Kolom {sorted(missing)} tidak ada pada {path}")
-
-    left = first[["review_id", "aspect", "sentiment"]].copy()
-    right = second[["review_id", "aspect", "sentiment"]].copy()
-    for frame in (left, right):
-        frame["aspect"] = frame["aspect"].str.strip().str.lower()
-        frame["sentiment"] = frame["sentiment"].str.strip().str.lower()
-        frame.drop(frame[frame["aspect"].eq("")].index, inplace=True)
-
-    if level == "aspek":
-        left_keys = set(zip(left["review_id"], left["aspect"]))
-        right_keys = set(zip(right["review_id"], right["aspect"]))
-        # Hanya ulasan yang **keduanya** nilai yang dibandingkan. Bila
-        # seluruh ulasan digabung, ulasan yang hanya dilihat satu pemberi
-        # label akan selalu tampak tidak sepakat, dan κ jatuh bukan karena
-        # penilaiannya berbeda melainkan karena kumpulan ulasannya berbeda.
-        shared = sorted({key[0] for key in left_keys} & {key[0] for key in right_keys})
-        aspects = sorted(ASPECTS)
-        universe = [(rid, aspect) for rid in shared for aspect in aspects]
-
-        first_series = pd.Series(
-            ["ada" if key in left_keys else "tidak ada" for key in universe], dtype=str
-        )
-        second_series = pd.Series(
-            ["ada" if key in right_keys else "tidak ada" for key in universe], dtype=str
-        )
-        kappa = cohen_kappa(first_series, second_series)
-        agreement = float((first_series.values == second_series.values).mean())
-        return {
-            "tingkat": level,
-            "n": int(len(universe)),
-            "satuan": "pasangan (ulasan, aspek) dengan seluruh taksonomi",
-            "kesepakatan_teramati": round(agreement, 4),
-            "kappa": round(kappa, 4),
-            "tafsiran": interpret(kappa),
-            "jumlah_ditandai_1": int(len(left_keys)),
-            "jumlah_ditandai_2": int(len(right_keys)),
-        }
-
-    merged = left.merge(right, on=["review_id", "aspect"], suffixes=("_1", "_2"))
-    merged = merged[merged["sentiment_1"].ne("") & merged["sentiment_2"].ne("")]
-    if merged.empty:
-        return {"tingkat": level, "n": 0, "satuan": "pasangan (ulasan, aspek)",
-                "kappa": 0.0, "tafsiran": "tidak dapat dihitung"}
-
-    kappa = cohen_kappa(merged["sentiment_1"], merged["sentiment_2"])
-    agreement = float(
-        (merged["sentiment_1"].values == merged["sentiment_2"].values).mean()
-    )
-    return {
-        "tingkat": level,
-        "n": int(len(merged)),
-        "satuan": "pasangan (ulasan, aspek) yang dilabeli keduanya",
-        "kesepakatan_teramati": round(agreement, 4),
-        "kappa": round(kappa, 4),
-        "tafsiran": interpret(kappa),
-        "sebaran_label_1": merged["sentiment_1"].value_counts().to_dict(),
-        "sebaran_label_2": merged["sentiment_2"].value_counts().to_dict(),
-    }
+def _ringkas(pertama: list[str], kedua: list[str]) -> dict:
+    seri_1, seri_2 = pd.Series(pertama, dtype=str), pd.Series(kedua, dtype=str)
+    kappa = cohen_kappa(seri_1, seri_2)
+    teramati = float((seri_1.values == seri_2.values).mean()) if len(seri_1) else 0.0
+    return {"n": len(seri_1), "kesepakatan_teramati": round(teramati, 4),
+            "kappa": round(kappa, 4), "tafsiran": interpret(kappa)}
 
 
 def ringkas_kappa(first_path: Path, second_path: Path) -> dict:
-    """κ tingkat aspek dan sentimen beserta jumlah ulasan yang dinilai keduanya."""
-    first = pd.read_csv(first_path, dtype=str).fillna("")
-    second = pd.read_csv(second_path, dtype=str).fillna("")
-    bersama = set(first["review_id"]) & set(second["review_id"])
-    return {
-        "aspek": compare(Path(first_path), Path(second_path), "aspek"),
-        "sentimen": compare(Path(first_path), Path(second_path), "sentimen"),
-        "n_ulasan": len(bersama),
-    }
+    """κ Cohen empat kategori, keseluruhan dan per aspek (proposal subbab 3.1.4).
+
+    Satuan pengamatan adalah pasangan (ulasan, aspek) untuk **seluruh** lima
+    aspek pada ulasan yang ada di kedua berkas; aspek tanpa baris label
+    bernilai "tidak dibahas". Dengan begitu ulasan yang oleh satu anotator
+    dinilai tanpa aspek tetap ikut dihitung.
+    """
+    ulasan_1, kategori_1 = kategori_anotator(Path(first_path))
+    ulasan_2, kategori_2 = kategori_anotator(Path(second_path))
+    bersama = sorted(ulasan_1 & ulasan_2)
+    per_aspek: dict[str, dict] = {}
+    semua_1: list[str] = []
+    semua_2: list[str] = []
+    for aspek in ASPECTS:
+        nilai_1 = [kategori_1.get((rid, aspek), TIDAK_DIBAHAS) for rid in bersama]
+        nilai_2 = [kategori_2.get((rid, aspek), TIDAK_DIBAHAS) for rid in bersama]
+        per_aspek[aspek] = _ringkas(nilai_1, nilai_2)
+        semua_1.extend(nilai_1)
+        semua_2.extend(nilai_2)
+    return {"metode": "κ Cohen empat kategori (tidak dibahas, positif, netral, negatif) "
+                      "per pasangan (ulasan, aspek)",
+            "kategori": list(KATEGORI), "n_ulasan": len(bersama),
+            "keseluruhan": _ringkas(semua_1, semua_2), "per_aspek": per_aspek}

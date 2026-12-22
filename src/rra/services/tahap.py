@@ -225,7 +225,7 @@ def simpan(cfg: Config, pipeline: Any, keluaran: Any) -> int:
     gudang = _gudang(cfg)
     ulasan = pipeline.load_reviews()
     konfigurasi = cfg.as_dict()
-    # asal label ikut tersimpan agar API dapat menandai angka dari label pilot
+    # asal label ikut tersimpan agar setiap angka dapat ditelusuri ke data latihnya
     konfigurasi["labels"] = {**(konfigurasi.get("labels") or {}),
                              "sumber": str(cfg.get("labels.sumber", "final")),
                              "n_terpakai": int(keluaran.n_labels)}
@@ -238,7 +238,41 @@ def simpan(cfg: Config, pipeline: Any, keluaran: Any) -> int:
         pipeline.decision_module, ulasan, keluaran.predictions,
         clean_text={c.review_id: c.text_clean for c in bersih},
         clauses={c.review_id: c.clauses for c in bersih}, model_name=keluaran.model_name))
+    tulis_temuan(cfg, gudang.load_restaurant_priorities(run_id), keluaran.predictions)
     return run_id
+
+
+def tulis_temuan(cfg: Config, per_restoran: list[dict], prediksi: Any) -> Path:
+    """Tulis ``reports/temuan_bab4.json``: angka data yang dijanjikan proposal untuk Bab IV.
+
+    Korelasi Volume-Keragaman (subbab 2.7), ulasan tanpa aspek pada anotasi dan
+    klasifikasi (subbab 3.1.3), dan keluhan pada ulasan bintang 3-5 (subbab 1.1).
+    """
+    import pandas as pd  # noqa: PLC0415
+
+    from rra.analysis import temuan  # noqa: PLC0415
+
+    referensi = cfg.path("paths.reference")
+    isi: dict[str, Any] = {
+        "korelasi_volume_keragaman": temuan.korelasi_volume_keragaman(per_restoran),
+        "tanpa_aspek_klasifikasi": temuan.tanpa_aspek_klasifikasi(prediksi),
+        "tanpa_aspek_anotasi": None, "keluhan_bintang_3_5": None,
+    }
+    anotasi = referensi / "anotator_1.csv"
+    if anotasi.exists():
+        frame = pd.read_csv(anotasi, dtype=str).fillna("")
+        if {"review_id", "aspect"} <= set(frame.columns):
+            isi["tanpa_aspek_anotasi"] = temuan.tanpa_aspek_anotasi(frame)
+    label = cfg.path("labels.file") if "labels.file" in cfg else referensi / "labels.csv"
+    ulasan = cfg.path("paths.reviews_file")
+    if label.exists() and ulasan.exists():
+        isi["keluhan_bintang_3_5"] = temuan.keluhan_bintang_3_5(
+            pd.read_csv(label, dtype=str).fillna(""), pd.read_csv(ulasan, dtype={"review_id": str}))
+    laporan = cfg.path("paths.reports")
+    laporan.mkdir(parents=True, exist_ok=True)
+    target = laporan / "temuan_bab4.json"
+    target.write_text(json.dumps(isi, indent=2, ensure_ascii=False), encoding="utf-8")
+    return target
 
 
 def _restoran_terdaftar(cfg: Config) -> dict[str, dict]:
@@ -259,11 +293,11 @@ def _id_restoran(kode: str | None, nama: str) -> str:
 def prioritas_restoran(cfg: Config, id_restoran: str | None = None) -> dict | None:
     """Peringkat aspek per restoran dari hasil terakhir yang tersimpan.
 
-    Selalu menyertakan asal label (``pilot``/``final``) dan peringatan, agar
-    angka dari label pilot tidak terbaca sebagai hasil Bab IV. ``None`` bila
-    ``id_restoran`` diminta tetapi tidak ada (API menjawab 404).
+    Selalu menyertakan asal label dan peringatan, agar angka yang bukan dari
+    label final atau dari data contoh tidak terbaca sebagai hasil Bab IV.
+    ``None`` bila ``id_restoran`` diminta tetapi tidak ada (API menjawab 404).
     """
-    langkah = "python -m rra.cli run --override config/pilot.yaml"
+    langkah = "python -m rra.cli run"
     gudang = _gudang(cfg)
     run = gudang.load_run()
     baris = gudang.load_restaurant_priorities(run["run_id"]) if run else []
@@ -277,10 +311,7 @@ def prioritas_restoran(cfg: Config, id_restoran: str | None = None) -> dict | No
     data_contoh = bool(meta.get("data_contoh", False))
     peringatan = []
     if sumber != "final":
-        peringatan.append(f"Angka model masih dari label pilot (n = {n_label} ulasan, satu anotator), "
-                          "bukan 500 label final dua anotator. Jangan dikutip sebagai hasil Bab IV."
-                          if sumber == "pilot" else
-                          "Asal label hasil ini tidak tercatat; jalankan ulang analisis.")
+        peringatan.append("Asal label hasil ini tidak tercatat; jalankan ulang analisis.")
     if data_contoh:
         peringatan.append("Ulasan adalah data contoh sintetis, bukan ulasan Google Maps.")
 

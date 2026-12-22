@@ -1,18 +1,11 @@
 #!/usr/bin/env python3
-"""Hitung kesepakatan antar-pemberi label (Cohen's κ).
+"""Hitung kesepakatan antar-anotator (κ Cohen empat kategori, proposal 3.1.4).
 
-Nilai κ menyatakan seberapa jauh kesepakatan dua pemberi label melampaui
-kesepakatan yang terjadi karena kebetulan. Nilai ini **wajib** dilaporkan
-pada Bab IV: tanpa κ, mutu data berlabel tidak dapat dipertanggungjawabkan,
-sehingga seluruh angka kinerja model kehilangan pijakan.
-
-Tafsiran yang lazim dipakai (Landis & Koch, 1977):
-
-    0,81 – 1,00  sangat kuat
-    0,61 – 0,80  kuat
-    0,41 – 0,60  sedang
-    0,21 – 0,40  cukup
-    0,00 – 0,20  lemah
+Setiap pasangan (ulasan, aspek) pada ulasan yang dilabeli kedua anotator
+diberi satu dari empat kategori — tidak dibahas, positif, netral, negatif —
+lalu κ Cohen dihitung secara keseluruhan dan untuk setiap aspek. Ambang
+prasyarat RM3 adalah κ keseluruhan ≥ 0,61 (kesepakatan substansial menurut
+Landis & Koch, 1977).
 
 Contoh::
 
@@ -32,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from rra.analysis.agreement import cohen_kappa, compare, interpret  # noqa: E402,F401
+from rra.analysis.agreement import ringkas_kappa  # noqa: E402
 
 
 def main() -> int:
@@ -48,19 +41,15 @@ def main() -> int:
             print(f"Berkas tidak ditemukan: {path}", file=sys.stderr)
             return 1
 
-    results = {
-        "aspek": compare(first, second, "aspek"),
-        "sentimen": compare(first, second, "sentimen"),
-    }
+    results = ringkas_kappa(first, second)
 
-    print("Kesepakatan antar-pemberi label (Cohen's κ)")
+    print("Kesepakatan antar-anotator (κ Cohen, empat kategori)")
     print("=" * 62)
-    for level, result in results.items():
-        print(f"{level.capitalize():10s} n={result['n']:5d}  "
-              f"kesepakatan={result.get('kesepakatan_teramati', 0):.4f}  "
-              f"κ={result['kappa']:.4f}  ({result['tafsiran']})")
+    print(f"Ulasan yang dilabeli kedua anotator: {results['n_ulasan']}")
+    for nama, hasil in [("keseluruhan", results["keseluruhan"]), *results["per_aspek"].items()]:
+        print(f"{nama:12s} n={hasil['n']:5d}  kesepakatan={hasil['kesepakatan_teramati']:.4f}  "
+              f"κ={hasil['kappa']:.4f}  ({hasil['tafsiran']})")
     print()
-    print("Laporkan kedua nilai κ ini pada Bab IV sebagai bukti mutu data berlabel.")
 
     if args.out:
         target = Path(args.out)

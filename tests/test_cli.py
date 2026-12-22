@@ -107,6 +107,26 @@ def test_benchmark_writes_summary(cli_root: Path) -> None:
     import json as _json
     ringkasan = _json.loads((cli_root / "reports" / "benchmark.json").read_text(encoding="utf-8"))["summary"]
     assert "total_detik_sd" in ringkasan
+    assert "dikosongkan" in ringkasan["cache_dibersihkan"]   # proposal Tabel 3.4
+
+
+def test_bersihkan_cache_mengosongkan_cache_functools() -> None:
+    import functools
+    import sys
+    import types
+
+    from rra.kinerja import bersihkan_cache
+
+    modul = types.ModuleType("rra._uji_cache")
+    modul.hitung = functools.lru_cache(maxsize=None)(lambda x: x * 2)
+    sys.modules["rra._uji_cache"] = modul
+    try:
+        modul.hitung(3)
+        assert modul.hitung.cache_info().currsize == 1
+        assert bersihkan_cache() >= 1
+        assert modul.hitung.cache_info().currsize == 0
+    finally:
+        del sys.modules["rra._uji_cache"]
 
 
 def test_unknown_model_name_is_rejected(cli_root: Path) -> None:

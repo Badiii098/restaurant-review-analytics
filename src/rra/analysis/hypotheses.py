@@ -98,11 +98,10 @@ def uji_h2(benchmark: dict | None, junit: dict | None, katalog: Katalog,
 
 
 def prasyarat_rm3(kappa: dict | None, iterasi: list[dict]) -> dict:
-    """Prasyarat RM3: κ terkecil (aspek, sentimen) dan Macro-F1 iterasi terakhir."""
-    nilai = [v.get("kappa") for v in (kappa or {}).values()
-             if isinstance(v, dict) and v.get("kappa") is not None]
+    """Prasyarat RM3: κ keseluruhan empat kategori dan Macro-F1 iterasi terakhir."""
+    keseluruhan = (kappa or {}).get("keseluruhan") or {}
     ringkasan = iterasi[-1].get("ringkasan", {}) if iterasi else {}
-    return {"kappa": min(nilai) if nilai else None,
+    return {"kappa": keseluruhan.get("kappa"),
             "aspek_macro_f1": ringkasan.get("aspect_macro_f1_mean"),
             "sentimen_macro_f1": ringkasan.get("sentiment_macro_f1_mean")}
 
