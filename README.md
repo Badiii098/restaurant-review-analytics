@@ -89,7 +89,7 @@ python -m rra.cli sample-data --n 2000 --seed 42
 python -m rra.cli run
 
 # 3. Evaluasi komponen model (validasi silang, pendukung)
-python -m rra.cli evaluate --folds 10 --out reports/evaluasi.json
+python -m rra.cli evaluate --folds 5 --out reports/evaluasi.json
 
 # 4. Ukur kinerja non-fungsional
 python -m rra.cli benchmark --repeat 5
@@ -141,8 +141,10 @@ Berkas keluaran ditulis ke:
 python scripts/import_reviews.py --input ~/unduhan/maps_export.csv \
     --text-column reviewText --rating-column stars
 
-# Siapkan berkas kerja anotasi untuk dua pemberi label
-python scripts/make_annotation_template.py --overlap 500 --each 500
+# Siapkan berkas kerja anotasi: 500 ulasan peneliti (100 pilot) + 100 ulasan anotator kedua
+python scripts/make_annotation_template.py
+# Pilot sebaran kelas pada 100 ulasan pertama (tambahan purposive bila kelas < 20)
+python scripts/pilot_sebaran.py
 
 # Hitung kesepakatan antar-pemberi label (WAJIB dilaporkan di Bab IV)
 python scripts/compute_kappa.py --first data/reference/anotator_1.csv \
@@ -154,25 +156,28 @@ python scripts/merge_labels.py
 
 Panduan anotasi lengkap: [`docs/ANOTASI.md`](docs/ANOTASI.md).
 
-### 5.1 Iterasi prototipe 1: dari hasil scraping sampai prioritas per restoran
+### 5.1 Dari hasil scraping sampai prioritas per restoran
 
-Iterasi 1 memakai **label pilot** (±120 ulasan, satu anotator) sambil menunggu
-500 label final. Semua angka model dari label pilot ditandai `pilot` pada catatan
-iterasi, basis data, API, dan halaman, dan **tidak boleh dikutip sebagai hasil Bab IV**.
+Alur mengikuti proposal Bab III: pengumpulan data, anotasi 500 ulasan (pilot sebaran kelas
+pada 100 ulasan pertama, 100 ulasan dilabeli ulang anotator kedua untuk κ), lalu iterasi
+prototipe dengan Macro-F1 validasi silang lima lipatan.
 
 ```bash
 # 1. tandai ulasan (tanpa teks, simbol saja, duplikat, luar 2021–2026, terjemahan) + rekap kandidat
 python scripts/scraping/siapkan_ulasan.py
-# 2. tetapkan 8 restoran sampel (urut ulasan sah 2021–2026, maks 2 per kategori)
-python scripts/pilih_restoran.py --tulis
+# 2. sampel 8 restoran sudah dikunci ke Tabel 3.1 proposal (docs/AKUISISI_DATA.md 1.1);
+#    JANGAN jalankan scripts/pilih_restoran.py --tulis karena menimpa kolom sampel
 # 3. tulis data/raw/reviews.csv (625 ulasan sah terbaru per restoran) dan reports/tabel_3_1.md
 python scripts/scraping/siapkan_ulasan.py
-# 4. label pilot: isi data/reference/pilot/anotasi_pilot.csv, lalu gabungkan
-python scripts/make_annotation_template.py --pilot 120
-python scripts/merge_labels.py --pilot
-# 5. Macro-F1 validasi silang (benih 42) dan analisis per restoran
-python -m rra.cli --override config/pilot.yaml evaluate --iterasi 1 --catatan "label pilot"
-python -m rra.cli --override config/pilot.yaml run
+# 4. anotasi (docs/ANOTASI.md): berkas kerja, pilot sebaran kelas, κ, lalu gabungkan
+python scripts/make_annotation_template.py
+python scripts/pilot_sebaran.py
+python scripts/compute_kappa.py --first data/reference/anotator_1.csv \
+    --second data/reference/anotator_2.csv --out reports/kappa.json
+python scripts/merge_labels.py
+# 5. Macro-F1 validasi silang lima lipatan (benih 42) dan analisis per restoran
+python -m rra.cli evaluate --iterasi 1 --catatan "prototipe iterasi 1"
+python -m rra.cli run
 # 6. halaman http://127.0.0.1:8000/hasil/restoran (API: /api/v1/prioritas/restoran)
 python -m rra.cli serve
 ```

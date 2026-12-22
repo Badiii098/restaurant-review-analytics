@@ -71,20 +71,30 @@ periksa dari atas, pakai yang pertama berlaku.
 1. Bentuk berkas kerja:
 
    ```bash
-   python scripts/make_annotation_template.py --overlap 500 --each 500
+   python scripts/make_annotation_template.py
    ```
 
-   Menghasilkan `data/reference/anotator_1.csv` dan `anotator_2.csv` berisi
-   **500 ulasan yang sama** (rancangan penelitian: kedua anotator melabeli
-   seluruh 500 ulasan). κ dihitung atas seluruh 500 ulasan itu, lalu label
-   yang berbeda diselesaikan melalui diskusi sebelum dipakai sebagai data latih.
+   Sesuai proposal subbab 3.1.4: `data/reference/anotator_1.csv` berisi
+   **500 ulasan** acak berstrata proporsional menurut restoran untuk dilabeli
+   peneliti, dengan kolom `pilot` = 1 pada 100 ulasan pertama.
+   `anotator_2.csv` berisi **100 ulasan (20%)** yang diambil acak berstrata
+   dari 500 ulasan itu untuk dilabeli ulang anotator kedua secara terpisah.
+
+   Pilot sebaran kelas: setelah 100 ulasan pilot dilabeli peneliti, jalankan
+   `python scripts/pilot_sebaran.py`. Bila suatu kelas pada suatu aspek
+   diproyeksikan kurang dari 20 contoh pada 500 ulasan,
+   `python scripts/pilot_sebaran.py --tulis-tambahan` menyiapkan paling banyak
+   100 ulasan tambahan purposive (bintang 1–3, memuat kata penanda aspek itu)
+   di `data/reference/tambahan_purposive.csv`, dilabeli dengan prosedur yang
+   sama dan ditandai sebagai tambahan purposive.
 
 2. Pemberi label **bekerja terpisah** dan **tidak** mendiskusikan ulasan yang
    sedang dinilai. Berdiskusi sebelum menghitung κ akan menggelembungkan
    nilainya dan menghilangkan gunanya.
 
-3. Latihan pembuka: kedua pemberi label menilai 20 ulasan yang sama,
-   membandingkan hasil, dan menyepakati penafsiran atas aturan pada Bagian 4.
+3. Latihan pembuka: kedua pemberi label membahas panduan dan mencoba
+   20 ulasan **di luar data penelitian**, membandingkan hasil, dan menyepakati
+   penafsiran atas aturan pada Bagian 4.
    Hasil latihan **tidak** dihitung sebagai bagian κ.
 
 4. Mengisi berkas: satu baris per aspek, kolom `aspect` dan `sentiment`
@@ -100,9 +110,15 @@ periksa dari atas, pakai yang pertama berlaku.
        --out reports/kappa.json
    ```
 
-6. Bila κ < 0,61: bahas pertentangan, perjelas aturan Bagian 4, ulangi
-   langkah 2–5 pada ulasan yang sama. Jangan naikkan κ dengan mengurangi
-   jumlah ulasan tumpang tindih.
+6. Setelah κ dihitung, label yang berbeda pada 100 ulasan dibahas bersama
+   dengan merujuk panduan; bila tidak tercapai kesepakatan, label ditetapkan
+   peneliti dengan alasan yang dicatat. Aturan yang diperjelas diterapkan
+   ulang oleh peneliti pada 400 ulasan lainnya.
+   Bila κ keseluruhan < 0,61: revisi panduan pada aturan yang paling sering
+   berbeda, periksa ulang label 500 ulasan pada aturan tersebut, lalu anotator
+   kedua melabeli 50 ulasan lain dari data berlabel untuk menghitung ulang κ.
+   Bila κ satu aspek tetap rendah, laporkan sebagai temuan tentang ambiguitas
+   taksonomi. Seluruh putaran anotasi dilaporkan apa adanya.
 
 7. Gabungkan menjadi data berlabel:
 
@@ -114,16 +130,18 @@ periksa dari atas, pakai yang pertama berlaku.
 
 | Nilai κ | Tafsiran (Landis & Koch, 1977) |
 |---|---|
-| 0,81 – 1,00 | sangat kuat |
-| 0,61 – 0,80 | kuat |
+| 0,81 – 1,00 | hampir sempurna |
+| 0,61 – 0,80 | substansial |
 | 0,41 – 0,60 | sedang |
 | 0,21 – 0,40 | cukup |
-| 0,00 – 0,20 | lemah |
+| 0,00 – 0,20 | sedikit |
+| < 0 | buruk |
 
-Nilai κ untuk **aspek** dan **sentimen** dilaporkan terpisah, karena
-keduanya memiliki tingkat kesulitan yang berbeda. Nilai κ aspek biasanya
-lebih rendah, dan itu wajar — menyatakan aspek mana yang dibicarakan memang
-lebih kabur daripada menilai nada kalimatnya.
+Sesuai proposal subbab 3.1.4, setiap pasangan (ulasan, aspek) pada 100 ulasan
+yang dilabeli kedua anotator diberi satu dari **empat kategori** — tidak
+dibahas, positif, netral, atau negatif — lalu κ dilaporkan **secara
+keseluruhan dan untuk setiap aspek**, agar aspek yang paling sulit dilabeli
+terlihat. Prasyarat RM3 memakai κ keseluruhan ≥ 0,61.
 
 ## 7. Jumlah data yang disarankan
 

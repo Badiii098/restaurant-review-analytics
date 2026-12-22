@@ -132,7 +132,7 @@ Sistem dirancang memberi pesan yang **menuntun**, bukan galat teknis:
 4. Hitung kesepakatan → `scripts/compute_kappa.py` → `reports/kappa.json`
 5. Gabungkan label → `scripts/merge_labels.py` → `data/reference/labels.csv`
 6. Jalankan sistem → `python -m rra.cli run`
-7. Evaluasi model (pendukung) → `python -m rra.cli evaluate --folds 10`
+7. Evaluasi model (pendukung) → `python -m rra.cli evaluate --folds 5`
 8. Ukur non-fungsional → `python -m rra.cli benchmark --repeat 5`
 9. Uji sensitivitas → `python -m rra.cli sensitivity`
 10. Uji kesesuaian pakar → `python scripts/uji_pakar.py` (urutan pakar per restoran)

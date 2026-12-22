@@ -155,9 +155,9 @@ model tidak merambat ke skor prioritas tanpa kendali.
 Alur: klausa per aspek → calon frasa (n-gram yang **tidak** melintasi batas
 klausa) → saringan frasa → pembobotan TF-IDF → peringkat.
 
-Penyaringan berlapis: klausa harus memuat (1) kata penanda aspek **dan**
-indikasi keluhan, atau (2) hanya kata penanda aspek; bila keduanya tidak
-terpenuhi barulah seluruh klausa ulasan dipakai sebagai jaring pengaman.
+Saringan (proposal subbab 2.7): hanya klausa yang memuat kata penanda aspek
+**dan** dinilai bernada keluhan oleh leksikon yang menjadi bahan frasa. Tidak
+ada jaring pengaman; aspek tanpa klausa keluhan tidak memiliki frasa.
 Frasa satu kata yang hanya mengulang kata penanda aspek dibuang, karena
 "harga" pada aspek harga tidak memberi informasi apa pun.
 
@@ -178,7 +178,7 @@ Prioritas(a) = w₁ · Volume(a) + w₂ · Keparahan(a) + w₃ · Keragaman(a)
 
 | Komponen | Definisi | Rentang |
 |---|---|---|
-| Volume | proporsi keluhan aspek terhadap seluruh keluhan | dinormalisasi min–maks ke [0, 1] |
+| Volume | jumlah ulasan negatif pada aspek | dinormalisasi min–maks ke [0, 1] |
 | Keparahan | rata-rata keparahan ulasan negatif pada aspek itu | sudah [0, 1] secara alami |
 | Keragaman | banyaknya frasa keluhan berbeda, dinormalisasi | dinormalisasi min–maks ke [0, 1] |
 

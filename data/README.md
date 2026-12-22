@@ -4,8 +4,7 @@
 |---|---|---|
 | `raw/` | ulasan mentah: `reviews.csv` dengan kolom `review_id, text, rating, date, restaurant` | `scripts/import_reviews.py` (data nyata) atau `rra sample-data` (data contoh) |
 | `raw/maps/` | hasil scraping `<kode>_hasil.jsonl` | `scripts/scraping/scrape_maps.py`; diubah ke `raw/reviews.csv` oleh `scripts/scraping/siapkan_ulasan.py` |
-| `reference/` | data berlabel: `labels.csv`; berkas kerja anotasi `anotator_1.csv`, `anotator_2.csv`; `pertentangan.csv`; `gold_phrases.json` | anotasi manual + `scripts/merge_labels.py` |
-| `reference/pilot/`, `reference/labels_pilot.csv` | label pilot iterasi 1 (±120 ulasan, satu anotator) | `make_annotation_template.py --pilot 120` + `merge_labels.py --pilot` |
+| `reference/` | data berlabel: `labels.csv`; berkas kerja anotasi `anotator_1.csv` (500, kolom `pilot`), `anotator_2.csv` (100), `tambahan_purposive.csv` (bila perlu); `pertentangan.csv`; `gold_phrases.json` | anotasi manual + `scripts/make_annotation_template.py`, `scripts/pilot_sebaran.py`, `scripts/merge_labels.py` |
 | `processed/` | `rra.sqlite` — hasil tiap jalan beserta komponen skor prioritas | `python -m rra.cli run` |
 
 ## Format `raw/reviews.csv`
@@ -32,15 +31,19 @@ pelabelan ada di `docs/ANOTASI.md`.
 
 ## Isi basis data `processed/rra.sqlite`
 
+Enam tabel sesuai ERD proposal Gambar 3.8:
+
 | Tabel | Isi |
 |---|---|
-| `runs` | satu baris per jalan: komponen model, waktu tiap tahap, konfigurasi yang dipakai |
-| `priorities` | peringkat prioritas beserta **volume, keparahan, keragaman, bobot** — bahan audit KR-2 |
+| `runs` | satu baris per jalan: komponen model, waktu tiap tahap, bobot dan konfigurasi yang dipakai |
+| `priorities` | peringkat lima aspek beserta **volume, keparahan, keragaman** — gabungan (`restaurant = ''`) dan **per restoran** (`restaurant` = nama restoran) |
+| `phrases` | frasa keluhan dominan per aspek |
+| `recommendations` | rekomendasi tindakan per frasa pemicu |
 | `predictions` | aspek, sentimen, dan tingkat keyakinan per ulasan |
-| `restaurant_priorities` | peringkat lima aspek **per restoran** beserta volume, keparahan, keragaman |
+| `review_severity` | keparahan per ulasan dari rating bintang |
 
-Konfigurasi tiap jalan memuat `labels.sumber` (`pilot`/`final`) dan `labels.n_terpakai`;
-API dan halaman `/hasil/restoran` memakainya untuk menandai angka dari label pilot.
+Konfigurasi tiap jalan memuat `labels.sumber` (`final`) dan `labels.n_terpakai`, sehingga
+setiap angka pada API dan halaman `/hasil/restoran` dapat ditelusuri ke data latihnya.
 
 Konfigurasi disimpan bersama setiap hasil, sehingga suatu angka dapat
 direproduksi persis walau nilai bawaannya kemudian diubah.

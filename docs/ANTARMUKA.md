@@ -15,7 +15,7 @@ python -m rra.cli serve                                            # http://127.
 |---|---|---|---|
 | `/` | Ringkasan | alur penelitian, statistik utama, keputusan H1–H3 | `hasil`, `data`, `hipotesis` |
 | `/data` | Pengumpulan data | kandidat, sampel purposive 8 restoran, target, sebaran ulasan dan rating | `data` |
-| `/anotasi` | Anotasi data | progres terhadap 500 ulasan, κ aspek dan sentimen | `anotasi` |
+| `/anotasi` | Anotasi data | progres terhadap 500 ulasan, κ empat kategori keseluruhan dan per aspek | `anotasi` |
 | `/kebutuhan` | Analisis kebutuhan | matriks FR/KNF → kasus uji → status lulus | `kebutuhan` |
 | `/desain` | Desain cepat | lima lapis, tabel kontrak, bobot | `desain` |
 | `/iterasi` | Prototipe & iterasi | Macro-F1 iterasi 1 vs 2, F1 per aspek, catatan perbaikan | `iterasi` |
