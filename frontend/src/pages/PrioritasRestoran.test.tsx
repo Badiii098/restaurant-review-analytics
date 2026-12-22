@@ -12,8 +12,8 @@ function urutan(pasangan: [string, number][]): Prioritas[] {
 const data: PrioritasRestoran = {
   status: "selesai", langkah: null,
   run: { run_id: 3, created_at: "2026-12-07T10:00:00+00:00", model_name: "svm", n_reviews: 1200, weights: {} },
-  sumber_label: "pilot", n_label: 120, data_contoh: false,
-  peringatan: ["Angka model masih dari label pilot (n = 120 ulasan, satu anotator), bukan 500 label final dua anotator. Jangan dikutip sebagai hasil Bab IV."],
+  sumber_label: "final", n_label: 500, data_contoh: true,
+  peringatan: ["Ulasan adalah data contoh sintetis, bukan ulasan Google Maps."],
   restoran: [
     { id: "r01", kode: "r01", nama: "Sate A", kota: "Jakarta Pusat", kategori: "Sate", n_ulasan: 625,
       prioritas: urutan([["pelayanan", 0.81], ["makanan", 0.5], ["harga", 0.4], ["suasana", 0.3], ["fasilitas", 0.1]]) },
@@ -22,12 +22,11 @@ const data: PrioritasRestoran = {
   ],
 };
 
-test("spanduk label pilot tampil di atas angka", () => {
+test("spanduk peringatan tampil di atas angka", () => {
   render(<IsiPrioritasRestoran d={data} />);
   const spanduk = screen.getByRole("alert", { name: "Peringatan asal angka" });
-  expect(spanduk).toHaveTextContent("label pilot");
-  expect(spanduk).toHaveTextContent("bukan 500 label final");
-  expect(screen.getByText("Pilot · 120")).toBeInTheDocument();
+  expect(spanduk).toHaveTextContent("data contoh sintetis");
+  expect(screen.getByText("500")).toBeInTheDocument();
 });
 
 test("memilih restoran mengganti tabel peringkat", () => {
@@ -40,7 +39,7 @@ test("memilih restoran mengganti tabel peringkat", () => {
   expect(within(tabel()).getByText("72,0")).toBeInTheDocument();
 });
 
-test("tanpa label pilot tidak ada spanduk", () => {
-  render(<IsiPrioritasRestoran d={{ ...data, sumber_label: "final", n_label: 500, peringatan: [] }} />);
+test("tanpa peringatan tidak ada spanduk", () => {
+  render(<IsiPrioritasRestoran d={{ ...data, data_contoh: false, peringatan: [] }} />);
   expect(screen.queryByRole("alert")).toBeNull();
 });

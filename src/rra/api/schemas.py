@@ -56,7 +56,7 @@ class RestoranPrioritas(BaseModel):
 
 
 class PrioritasRestoran(BaseModel):
-    """Peringkat aspek per restoran; ``sumber_label`` menandai label pilot atau final."""
+    """Peringkat aspek per restoran; ``sumber_label`` mencatat asal label yang melatih model."""
 
     status: str
     langkah: str | None = None

@@ -47,12 +47,8 @@ class PipelineOutput:
 
 
 def sumber_label(cfg: Config) -> str:
-    """``"pilot"`` atau ``"final"``: asal label yang melatih komponen model."""
+    """Asal label yang melatih komponen model (``"final"``: 500 ulasan berlabel, subbab 3.1.4)."""
     return str(cfg.get("labels.sumber", "final"))
-
-
-PERINGATAN_PILOT = ("Angka model masih dari label pilot (satu anotator), bukan 500 label final "
-                    "dua anotator. Jangan dikutip sebagai hasil Bab IV.")
 
 
 class Pipeline:
@@ -81,14 +77,10 @@ class Pipeline:
         path = (self.cfg.path("labels.file") if "labels.file" in self.cfg
                 else self.cfg.path("paths.reference") / "labels.csv")
         if not path.exists():
-            pilot = sumber_label(self.cfg) == "pilot"
             raise PipelineError(
                 f"Berkas label tidak ditemukan: {path}\n"
-                + ("Label pilot dibuat dengan `python scripts/make_annotation_template.py --pilot 120`, "
-                   "diisi, lalu `python scripts/merge_labels.py --pilot`."
-                   if pilot else
-                   "Data berlabel wajib tersedia untuk melatih komponen model. "
-                   "Lihat docs/ANOTASI.md untuk alur anotasi.")
+                "Data berlabel wajib tersedia untuk melatih komponen model. "
+                "Lihat docs/ANOTASI.md untuk alur anotasi."
             )
         return load_training_examples(path)
 
@@ -248,6 +240,7 @@ class Pipeline:
                     "keragaman": item.diversity,
                     "jumlah_keluhan": item.n_negative,
                     "jumlah_dibahas": item.n_total,
+                    "jumlah_frasa_unik": item.n_phrases,
                 }
             )
         return pd.DataFrame(rows)

@@ -30,8 +30,13 @@ CREATE TABLE IF NOT EXISTS runs (
     config_json   TEXT NOT NULL
 );
 
+-- ERD proposal Gambar 3.8: enam tabel (runs + lima tabel hasil). Peringkat
+-- aspek gabungan memakai restaurant = '' ; peringkat per restoran memakai
+-- nama restoran, dengan komponen skor yang sama.
 CREATE TABLE IF NOT EXISTS priorities (
     run_id        INTEGER NOT NULL,
+    restaurant    TEXT NOT NULL DEFAULT '',
+    n_reviews     INTEGER NOT NULL DEFAULT 0,
     rank          INTEGER NOT NULL,
     aspect        TEXT NOT NULL,
     label         TEXT NOT NULL,
@@ -41,7 +46,8 @@ CREATE TABLE IF NOT EXISTS priorities (
     diversity     REAL NOT NULL,
     n_negative    INTEGER NOT NULL,
     n_total       INTEGER NOT NULL,
-    PRIMARY KEY (run_id, aspect),
+    n_phrases     INTEGER NOT NULL DEFAULT 0,  -- nilai mentah keragaman (jumlah frasa unik)
+    PRIMARY KEY (run_id, restaurant, aspect),
     FOREIGN KEY (run_id) REFERENCES runs (run_id) ON DELETE CASCADE
 );
 
@@ -86,27 +92,7 @@ CREATE TABLE IF NOT EXISTS review_severity (
     FOREIGN KEY (run_id) REFERENCES runs (run_id) ON DELETE CASCADE
 );
 
--- Peringkat aspek per restoran: komponen skor yang sama dengan tabel priorities.
-CREATE TABLE IF NOT EXISTS restaurant_priorities (
-    run_id        INTEGER NOT NULL,
-    restaurant    TEXT NOT NULL,
-    n_reviews     INTEGER NOT NULL,
-    rank          INTEGER NOT NULL,
-    aspect        TEXT NOT NULL,
-    label         TEXT NOT NULL,
-    priority      REAL NOT NULL,
-    volume        REAL NOT NULL,
-    severity      REAL NOT NULL,
-    diversity     REAL NOT NULL,
-    n_negative    INTEGER NOT NULL,
-    n_total       INTEGER NOT NULL,
-    PRIMARY KEY (run_id, restaurant, aspect),
-    FOREIGN KEY (run_id) REFERENCES runs (run_id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_priorities_rank ON priorities (run_id, rank);
-CREATE INDEX IF NOT EXISTS idx_restaurant_priorities_rank
-    ON restaurant_priorities (run_id, restaurant, rank);
+CREATE INDEX IF NOT EXISTS idx_priorities_rank ON priorities (run_id, restaurant, rank);
 CREATE INDEX IF NOT EXISTS idx_phrases_aspect ON phrases (run_id, aspect, rank);
 """
 
@@ -126,8 +112,47 @@ class ResultRepository:
 
     def initialize(self) -> Path:
         with closing(self._connect()) as connection, connection:
+            self._pindahkan_skema_lama(connection)
             connection.executescript(SCHEMA)
         return self.path
+
+    @staticmethod
+    def _pindahkan_skema_lama(connection: sqlite3.Connection) -> None:
+        """Sesuaikan basis data lama dengan ERD enam tabel tanpa membuang baris apa pun.
+
+        Versi sebelumnya menyimpan peringkat per restoran di tabel ketujuh
+        ``restaurant_priorities`` dan tabel ``priorities`` belum memiliki kolom
+        ``restaurant``. Seluruh barisnya dipindahkan ke ``priorities`` (gabungan:
+        ``restaurant = ''``), lalu tabel lama ditiadakan.
+        """
+        kolom = {row[1] for row in connection.execute("PRAGMA table_info(priorities)")}
+        if not kolom:
+            return
+        if "restaurant" in kolom:
+            if "n_phrases" not in kolom:
+                connection.execute(
+                    "ALTER TABLE priorities ADD COLUMN n_phrases INTEGER NOT NULL DEFAULT 0")
+            return
+        connection.execute("ALTER TABLE priorities RENAME TO priorities_lama")
+        connection.execute("DROP INDEX IF EXISTS idx_priorities_rank")
+        connection.executescript(SCHEMA)
+        connection.execute(
+            "INSERT INTO priorities (run_id, restaurant, n_reviews, rank, aspect, label, priority,"
+            " volume, severity, diversity, n_negative, n_total)"
+            " SELECT p.run_id, '', COALESCE(r.n_reviews, 0), p.rank, p.aspect, p.label, p.priority,"
+            " p.volume, p.severity, p.diversity, p.n_negative, p.n_total"
+            " FROM priorities_lama p LEFT JOIN runs r ON r.run_id = p.run_id")
+        ada_per_restoran = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'restaurant_priorities'"
+        ).fetchone()
+        if ada_per_restoran:
+            connection.execute(
+                "INSERT INTO priorities (run_id, restaurant, n_reviews, rank, aspect, label,"
+                " priority, volume, severity, diversity, n_negative, n_total)"
+                " SELECT run_id, restaurant, n_reviews, rank, aspect, label, priority, volume,"
+                " severity, diversity, n_negative, n_total FROM restaurant_priorities")
+            connection.execute("DROP TABLE restaurant_priorities")
+        connection.execute("DROP TABLE priorities_lama")
 
     # ------------------------------------------------------------------ #
     def save_run(
@@ -161,11 +186,13 @@ class ResultRepository:
             run_id = int(cursor.lastrowid)
 
             connection.executemany(
-                "INSERT INTO priorities (run_id, rank, aspect, label, priority, volume,"
-                " severity, diversity, n_negative, n_total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO priorities (run_id, restaurant, n_reviews, rank, aspect, label,"
+                " priority, volume, severity, diversity, n_negative, n_total, n_phrases)"
+                " VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
-                    (run_id, item.rank, item.aspect, item.label, item.priority,
-                     item.volume, item.severity, item.diversity, item.n_negative, item.n_total)
+                    (run_id, decision.n_reviews, item.rank, item.aspect, item.label, item.priority,
+                     item.volume, item.severity, item.diversity, item.n_negative, item.n_total,
+                     item.n_phrases)
                     for item in decision.priorities
                 ],
             )
@@ -223,27 +250,29 @@ class ResultRepository:
         self.initialize()
         rows = [
             (run_id, nama, keputusan.n_reviews, p.rank, p.aspect, p.label, p.priority,
-             p.volume, p.severity, p.diversity, p.n_negative, p.n_total)
+             p.volume, p.severity, p.diversity, p.n_negative, p.n_total, p.n_phrases)
             for nama, keputusan in per_restoran.items()
             for p in keputusan.priorities
         ]
         with closing(self._connect()) as connection, connection:
             connection.executemany(
-                "INSERT INTO restaurant_priorities (run_id, restaurant, n_reviews, rank, aspect,"
-                " label, priority, volume, severity, diversity, n_negative, n_total)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO priorities (run_id, restaurant, n_reviews, rank, aspect,"
+                " label, priority, volume, severity, diversity, n_negative, n_total, n_phrases)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 rows,
             )
 
     def load_restaurant_priorities(self, run_id: int | None = None) -> list[dict[str, Any]]:
         """Baris peringkat per restoran (urut restoran, lalu peringkat); kosong bila belum ada."""
         run_id = run_id if run_id is not None else self.latest_run_id()
-        if run_id is None or not self._has_table("restaurant_priorities"):
+        if run_id is None:
             return []
+        self.initialize()
         with closing(self._connect()) as connection, connection:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(
-                "SELECT * FROM restaurant_priorities WHERE run_id = ? ORDER BY restaurant, rank",
+                "SELECT * FROM priorities WHERE run_id = ? AND restaurant != ''"
+                " ORDER BY restaurant, rank",
                 (run_id,),
             ).fetchall()
         return [dict(row) for row in rows]
@@ -277,10 +306,12 @@ class ResultRepository:
         run_id = run_id if run_id is not None else self.latest_run_id()
         if run_id is None:
             return []
+        self.initialize()
         with closing(self._connect()) as connection, connection:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(
-                "SELECT * FROM priorities WHERE run_id = ? ORDER BY rank", (run_id,)
+                "SELECT * FROM priorities WHERE run_id = ? AND restaurant = '' ORDER BY rank",
+                (run_id,),
             ).fetchall()
         return [dict(row) for row in rows]
 

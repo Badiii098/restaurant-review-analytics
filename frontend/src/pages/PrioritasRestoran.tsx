@@ -8,12 +8,11 @@ import { Muat } from "../components/Muat";
 import { angka, skor100, waktu } from "../format";
 import { TabelPrioritas } from "./Hasil";
 
-/** Peringatan selalu di atas angka: label pilot dan data contoh tidak boleh terbaca sebagai hasil Bab IV. */
+/** Peringatan selalu di atas angka: label tidak final dan data contoh tidak boleh terbaca sebagai hasil Bab IV. */
 function Peringatan({ d }: { d: PrioritasRestoran }) {
   if (!d.peringatan.length) return null;
   return (
     <div className="peringatan" role="alert" aria-label="Peringatan asal angka">
-      {d.sumber_label === "pilot" ? <b>Label pilot · </b> : null}
       {d.peringatan.map((p, i) => <span key={i}>{i ? " " : ""}{p}</span>)}
     </div>
   );
@@ -29,8 +28,7 @@ export function IsiPrioritasRestoran({ d }: { d: PrioritasRestoran }) {
       <div className="grid grid-4">
         <Stat nilai={angka(d.restoran.length)} label="Restoran" />
         <Stat nilai={angka(d.run.n_reviews)} label="Ulasan dianalisis" />
-        <Stat nilai={d.sumber_label === "pilot" ? `Pilot · ${angka(d.n_label)}` : angka(d.n_label)}
-              label="Ulasan berlabel (latih)" />
+        <Stat nilai={angka(d.n_label)} label="Ulasan berlabel (latih)" />
         <Stat nilai={`Nomor ${d.run.run_id}`} label={waktu(d.run.created_at)} />
       </div>
 

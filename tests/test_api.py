@@ -158,29 +158,24 @@ def test_langkah_api_portabel(klien: TestClient) -> None:
 
 
 @pytest.fixture(scope="module")
-def proyek_pilot(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    import shutil
-
-    root = make_project(tmp_path_factory.mktemp("api-pilot"), n_reviews=200)
-    referensi = root / "data" / "reference"
-    shutil.copy(referensi / "labels.csv", referensi / "labels_pilot.csv")
-    tahap.analisis(Config.load(root=root, override="config/pilot.yaml"))
+def proyek_restoran(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = make_project(tmp_path_factory.mktemp("api-restoran"), n_reviews=200)
+    tahap.analisis(Config.load(root=root))
     return root
 
 
-def test_prioritas_restoran_sama_dengan_repository_dan_bertanda_pilot(proyek_pilot: Path) -> None:
+def test_prioritas_restoran_sama_dengan_repository(proyek_restoran: Path) -> None:
     import pandas as pd
 
-    klien = TestClient(create_app(Config.load(root=proyek_pilot), dist_dir=proyek_pilot / "x"))
+    klien = TestClient(create_app(Config.load(root=proyek_restoran), dist_dir=proyek_restoran / "x"))
     isi = klien.get("/api/v1/prioritas/restoran").json()
     assert isi["status"] == "selesai"
-    assert isi["sumber_label"] == "pilot"
-    n_label = pd.read_csv(proyek_pilot / "data" / "reference" / "labels_pilot.csv")["review_id"].nunique()
+    assert isi["sumber_label"] == "final"
+    n_label = pd.read_csv(proyek_restoran / "data" / "reference" / "labels.csv")["review_id"].nunique()
     assert isi["n_label"] == n_label
-    assert any("label pilot" in p and f"n = {n_label}" in p for p in isi["peringatan"])
     assert any("data contoh" in p for p in isi["peringatan"])
 
-    gudang = ResultRepository(Config.load(root=proyek_pilot).path("paths.db_path"))
+    gudang = ResultRepository(Config.load(root=proyek_restoran).path("paths.db_path"))
     harapan = [(r["restaurant"], r["aspect"], r["rank"], round(r["priority"], 6))
                for r in gudang.load_restaurant_priorities()]
     dari_api = [(r["nama"], p["aspect"], p["rank"], round(p["priority"], 6))
@@ -190,19 +185,18 @@ def test_prioritas_restoran_sama_dengan_repository_dan_bertanda_pilot(proyek_pil
     assert sum(r["n_ulasan"] for r in isi["restoran"]) == 200
 
 
-def test_prioritas_satu_restoran_dan_404(proyek_pilot: Path) -> None:
-    klien = TestClient(create_app(Config.load(root=proyek_pilot), dist_dir=proyek_pilot / "x"))
+def test_prioritas_satu_restoran_dan_404(proyek_restoran: Path) -> None:
+    klien = TestClient(create_app(Config.load(root=proyek_restoran), dist_dir=proyek_restoran / "x"))
     semua = klien.get("/api/v1/prioritas/restoran").json()["restoran"]
     satu = klien.get(f"/api/v1/prioritas/restoran/{semua[0]['id']}").json()
     assert [r["nama"] for r in satu["restoran"]] == [semua[0]["nama"]]
-    assert satu["sumber_label"] == "pilot"
+    assert satu["sumber_label"] == "final"
     assert klien.get("/api/v1/prioritas/restoran/tidak-ada").status_code == 404
 
 
-def test_prioritas_restoran_label_final_tanpa_peringatan_pilot(klien: TestClient) -> None:
-    isi = klien.get("/api/v1/prioritas/restoran").json()
-    assert isi["sumber_label"] == "final"
-    assert not any("pilot" in p for p in isi["peringatan"])
+def test_tidak_ada_mode_label_pilot(project_root: Path) -> None:
+    """Mode label pilot iterasi 1 tidak ada di proposal dan sudah dihapus."""
+    assert not (project_root / "config" / "pilot.yaml").exists()
 
 
 def test_prioritas_restoran_belum_ada_menuntun(tmp_path: Path) -> None:
@@ -210,5 +204,51 @@ def test_prioritas_restoran_belum_ada_menuntun(tmp_path: Path) -> None:
     klien = TestClient(create_app(Config.load(root=root), dist_dir=tmp_path / "x"))
     isi = klien.get("/api/v1/prioritas/restoran").json()
     assert isi["status"] == "belum_tersedia"
-    assert "config/pilot.yaml" in isi["langkah"]
+    assert isi["langkah"] == "python -m rra.cli run"
     assert klien.get("/api/v1/prioritas/restoran/r01").status_code == 404
+
+
+def test_basis_data_enam_tabel_sesuai_erd(tmp_path: Path) -> None:
+    """Proposal Gambar 3.8: runs + priorities, phrases, recommendations, predictions, review_severity."""
+    import sqlite3
+
+    from rra.storage.repository import ResultRepository
+
+    jalur = ResultRepository(tmp_path / "rra.sqlite").initialize()
+    with sqlite3.connect(jalur) as koneksi:
+        tabel = {r[0] for r in koneksi.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
+    assert tabel == {"runs", "priorities", "phrases", "recommendations", "predictions",
+                     "review_severity"}
+    with sqlite3.connect(jalur) as koneksi:
+        kolom = {r[1] for r in koneksi.execute("PRAGMA table_info(priorities)")}
+    # nilai mentah komponen (n_negative = volume, n_phrases = keragaman) disimpan (subbab 2.7)
+    assert {"restaurant", "n_negative", "n_phrases", "severity"} <= kolom
+
+
+def test_basis_data_lama_dipindahkan_tanpa_kehilangan_baris(tmp_path: Path) -> None:
+    import sqlite3
+
+    from rra.storage.repository import ResultRepository
+
+    jalur = tmp_path / "lama.sqlite"
+    with sqlite3.connect(jalur) as koneksi:
+        koneksi.executescript("""
+            CREATE TABLE runs (run_id INTEGER PRIMARY KEY, created_at TEXT, model_name TEXT,
+                n_reviews INTEGER, weights_json TEXT, timings_json TEXT, config_json TEXT);
+            CREATE TABLE priorities (run_id INTEGER, rank INTEGER, aspect TEXT, label TEXT,
+                priority REAL, volume REAL, severity REAL, diversity REAL, n_negative INTEGER,
+                n_total INTEGER, PRIMARY KEY (run_id, aspect));
+            CREATE TABLE restaurant_priorities (run_id INTEGER, restaurant TEXT, n_reviews INTEGER,
+                rank INTEGER, aspect TEXT, label TEXT, priority REAL, volume REAL, severity REAL,
+                diversity REAL, n_negative INTEGER, n_total INTEGER);
+            INSERT INTO runs VALUES (1, 't', 'svm', 10, '{}', '{}', '{}');
+            INSERT INTO priorities VALUES (1, 1, 'makanan', 'Makanan', 0.9, 1, 0.8, 1, 4, 6);
+            INSERT INTO restaurant_priorities VALUES (1, 'A', 5, 1, 'harga', 'Harga', 0.7, 1, 0.5, 1, 2, 3);
+        """)
+    gudang = ResultRepository(jalur)
+    assert [(r["aspect"], r["n_reviews"]) for r in gudang.load_priorities(1)] == [("makanan", 10)]
+    assert [(r["restaurant"], r["aspect"]) for r in gudang.load_restaurant_priorities(1)] == [("A", "harga")]
+    with sqlite3.connect(jalur) as koneksi:
+        assert not koneksi.execute(
+            "SELECT 1 FROM sqlite_master WHERE name = 'restaurant_priorities'").fetchone()
