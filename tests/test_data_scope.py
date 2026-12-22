@@ -27,6 +27,27 @@ def test_target_total_minimal_lima_ribu() -> None:
     assert sum(int(row["target_ulasan"]) for row in aktif) == 5040
 
 
+#: Tabel 3.1 proposal final — sampel tetap, tidak dipilih ulang otomatis.
+SAMPEL_PROPOSAL = {"r01", "r02", "r04", "r07", "r09", "r13", "r17", "r25"}
+
+
+def test_sampel_sama_dengan_tabel_3_1_proposal() -> None:
+    """Kolom ``sampel`` (8 restoran Tabel 3.1) terpisah dari ``aktif`` (18 kandidat)."""
+    from rra.io_layer.scope import load_sample
+
+    sampel = load_sample(RESTAURANTS)
+    kandidat = {row["kode"] for row in load_active_restaurants(RESTAURANTS)}
+    assert {row["kode"] for row in sampel} == SAMPEL_PROPOSAL
+    assert kandidat >= SAMPEL_PROPOSAL
+    per_kategori: dict[str, int] = {}
+    for row in sampel:
+        per_kategori[row["kategori"]] = per_kategori.get(row["kategori"], 0) + 1
+        target = (row.get("target_sampel") or "").strip()
+        # Kosong = ulasan restoran itu belum diambil ulang (tahap 2).
+        assert not target or 0 < int(target) <= 625
+    assert max(per_kategori.values()) <= 2
+
+
 def test_shortfall_melaporkan_kekurangan_tanpa_galat() -> None:
     aktif = [{"kode": "r10", "target_ulasan": "280"}, {"kode": "r01", "target_ulasan": "280"},
              {"kode": "r99", "target_ulasan": "280"}]

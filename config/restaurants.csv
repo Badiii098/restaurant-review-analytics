@@ -1,26 +1,26 @@
-kode,nama,query,kota,kategori,target_ulasan,url,aktif
-r01,Sate Khas Senayan Kebon Sirih,"Sate Khas Senayan Kebon Sirih Jakarta",Jakarta Pusat,Restoran keluarga,280,,1
-r02,Bakmi GM Plaza Senayan,"Bakmi GM Plaza Senayan Jakarta",Jakarta Pusat,Mie & bakmi,280,,1
-r03,Solaria Grand Indonesia,"Solaria Grand Indonesia Jakarta",Jakarta Pusat,Restoran keluarga,280,,1
-r04,Restoran Sederhana Padang Fatmawati,"Restoran Sederhana Padang Fatmawati Jakarta",Jakarta Selatan,Masakan Padang,280,,1
-r05,Ayam Goreng Fatmawati Cipete,"Ayam Goreng Fatmawati Cipete Jakarta",Jakarta Selatan,Ayam goreng,280,,1
-r06,D'Cost Seafood Kelapa Gading,"D'Cost Seafood Kelapa Gading Jakarta",Jakarta Utara,Seafood,400,,0
-r07,Sushi Tei Plaza Senayan,"Sushi Tei Plaza Senayan Jakarta",Jakarta Pusat,Masakan Jepang,280,,1
-r08,Marugame Udon Grand Indonesia,"Marugame Udon Grand Indonesia Jakarta",Jakarta Pusat,Masakan Jepang,280,,1
-r09,HokBen Kelapa Gading,"HokBen Kelapa Gading Jakarta",Jakarta Utara,Cepat saji Jepang,280,,1
-r10,Yoshinoya Sudirman,"Yoshinoya Sudirman Jakarta",Jakarta Pusat,Cepat saji Jepang,280,,1
-r11,Warung Nasi Ampera Kebayoran,"Warung Nasi Ampera Kebayoran Jakarta",Jakarta Selatan,Masakan Sunda,400,,0
-r12,Sate Taichan Goreng Senayan,"Sate Taichan Goreng Senayan Jakarta",Jakarta Pusat,Sate & grilled,280,,1
-r13,Bebek Kaleyo Bekasi,"Bebek Kaleyo Bekasi",Bekasi,Masakan Sunda,280,,1
-r14,Ayam Bakar Primarasa Depok,"Ayam Bakar Primarasa Depok",Depok,Ayam bakar,400,,0
-r15,Warung Tekko Tangerang,"Warung Tekko Tangerang",Tangerang,Masakan Sunda,280,,1
-r16,Bakso Boedjangan Bogor,"Bakso Boedjangan Bogor",Bogor,Bakso,400,,0
-r17,Pempek Bung Cikini,"Pempek Bung Cikini Jakarta",Jakarta Pusat,Masakan Palembang,280,,1
-r18,Gudeg Yu Djum Cikini,"Gudeg Yu Djum Cikini Jakarta",Jakarta Pusat,Masakan Jawa,400,,0
-r19,Nasi Uduk Babet Cikini,"Nasi Uduk Babet Cikini Jakarta",Jakarta Pusat,Masakan Betawi,280,,1
-r20,Soto Betawi H. Ma'ruf,"Soto Betawi H. Ma'ruf Jakarta",Jakarta Selatan,Masakan Betawi,400,,0
-r21,Nasi Goreng Kambing Kebon Sirih,"Nasi Goreng Kambing Kebon Sirih Jakarta",Jakarta Pusat,Masakan Betawi,280,,1
-r22,Remboelan Plaza Senayan,"Remboelan Plaza Senayan Jakarta",Jakarta Pusat,Masakan Nusantara,280,,1
-r23,Kampung Kecil Sabang,"Kampung Kecil Sabang Jakarta",Jakarta Pusat,Masakan Nusantara,280,,1
-r24,Talaga Sari,"Talaga Sari Restaurant Jakarta",Jakarta Selatan,Masakan Nusantara,400,,0
-r25,Martabak Bangka Kemang,"Martabak Bangka Kemang Jakarta",Jakarta Selatan,Martabak,280,,1
+kode,nama,query,kota,kategori,target_ulasan,url,nama_maps,aktif,sampel,target_sampel
+r01,Sate Khas Senayan Kebon Sirih,Sate Khas Senayan Kebon Sirih Jakarta,Jakarta Pusat,Restoran keluarga,280,https://www.google.com/maps/search/?api=1&query=Sate%20%26%20Seafood%20Senayan%2C%20Kebon%20Sirih&query_place_id=ChIJIb3O2TH0aS4RZ5p320V5u0Y&hl=id,"Sate & Seafood Senayan, Kebon Sirih",1,1,625
+r02,Bakmi GM Plaza Senayan,Bakmi GM Plaza Senayan Jakarta,Jakarta Pusat,Mie dan bakmi,280,,Bakmi GM - Plaza Senayan,1,1,187
+r03,Solaria Grand Indonesia,Solaria Grand Indonesia Jakarta,Jakarta Pusat,Restoran keluarga,280,,,1,0,
+r04,Restoran Sederhana Padang Fatmawati,Restoran Sederhana Padang Fatmawati Jakarta,Jakarta Selatan,Masakan Padang,280,,,1,1,
+r05,Ayam Goreng Fatmawati Cipete,Ayam Goreng Fatmawati Cipete Jakarta,Jakarta Selatan,Ayam goreng,280,,,1,0,
+r06,D'Cost Seafood Kelapa Gading,D'Cost Seafood Kelapa Gading Jakarta,Jakarta Utara,Seafood,400,,,0,0,
+r07,Sushi Tei Plaza Senayan,Sushi Tei Plaza Senayan Jakarta,Jakarta Pusat,Masakan Jepang,280,,Sushi Tei Plaza Senayan,1,1,221
+r08,Marugame Udon Grand Indonesia,Marugame Udon Grand Indonesia Jakarta,Jakarta Pusat,Masakan Jepang,280,,Marugame Udon Grand Indonesia,1,0,
+r09,HokBen Kelapa Gading,HokBen Kelapa Gading Jakarta,Jakarta Utara,Cepat saji Jepang,280,https://www.google.com/maps/search/?api=1&query=HokBen%20Ruko%20Kelapa%20Gading&query_place_id=ChIJ____li_1aS4Rzc6-k2Wlb0Y&hl=id,HokBen Ruko Kelapa Gading,1,1,542
+r10,Yoshinoya Sudirman,Yoshinoya Sudirman Jakarta,Jakarta Pusat,Cepat saji Jepang,280,,,1,0,
+r11,Warung Nasi Ampera Kebayoran,Warung Nasi Ampera Kebayoran Jakarta,Jakarta Selatan,Masakan Sunda,400,,,0,0,
+r12,Sate Taichan Goreng Senayan,Sate Taichan Goreng Senayan Jakarta,Jakarta Pusat,Sate & grilled,280,,,1,0,
+r13,Bebek Kaleyo Bekasi,Bebek Kaleyo Bekasi,Bekasi,Masakan Sunda,280,,Bebek Kaleyo Summarecon Bekasi,1,1,625
+r14,Ayam Bakar Primarasa Depok,Ayam Bakar Primarasa Depok,Depok,Ayam bakar,400,,,0,0,
+r15,Warung Tekko Tangerang,Warung Tekko Tangerang,Tangerang,Masakan Sunda,280,,,1,0,
+r16,Bakso Boedjangan Bogor,Bakso Boedjangan Bogor,Bogor,Bakso,400,,,0,0,
+r17,Pempek Bung Cikini,Pempek Bung Cikini Jakarta,Jakarta Pusat,Masakan Palembang,280,,,1,1,
+r18,Gudeg Yu Djum Cikini,Gudeg Yu Djum Cikini Jakarta,Jakarta Pusat,Masakan Jawa,400,,,0,0,
+r19,Nasi Uduk Babet Cikini,Nasi Uduk Babet Cikini Jakarta,Jakarta Pusat,Masakan Betawi,280,,,1,0,
+r20,Soto Betawi H. Ma'ruf,Soto Betawi H. Ma'ruf Jakarta,Jakarta Selatan,Masakan Betawi,400,,,0,0,
+r21,Nasi Goreng Kambing Kebon Sirih,Nasi Goreng Kambing Kebon Sirih Jakarta,Jakarta Pusat,Masakan Betawi,280,,,1,0,
+r22,Remboelan Plaza Senayan,Remboelan Plaza Senayan Jakarta,Jakarta Pusat,Masakan Nusantara,280,,Remboelan Plaza Senayan,1,0,
+r23,Kampung Kecil Sabang,Kampung Kecil Sabang Jakarta,Jakarta Pusat,Masakan Nusantara,280,,,1,0,
+r24,Talaga Sari,Talaga Sari Restaurant Jakarta,Jakarta Selatan,Masakan Nusantara,400,,,0,0,
+r25,Martabak Bangka Kemang,Martabak Bangka Kemang Jakarta,Jakarta Selatan,Martabak,280,,,1,1,
