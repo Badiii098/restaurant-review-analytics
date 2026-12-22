@@ -32,9 +32,19 @@ tetap terwakili; bobot kelas SVM `balanced`.
 ### 1.1 Sampel dikunci ke Tabel 3.1 proposal final (keputusan 22 Des 2026)
 
 Sampel delapan restoran **tidak dipilih ulang** secara otomatis; kolom `sampel=1` pada
-`config/restaurants.csv` ditetapkan sama dengan Tabel 3.1 proposal: r01, r02, r04
-(Sederhana Padang **Fatmawati**), r07, r09, r13, r17 (Pempek Bung Cikini), r25 (Martabak
-Bangka Kemang). Karena itu **jangan jalankan `scripts/pilih_restoran.py --tulis`** (juga
+`config/restaurants.csv` ditetapkan sama dengan Tabel 3.1 proposal: r01, r02, r04, r07,
+r09, r13, r17, r25.
+
+**Pengganti r04, r17, r25 (22 Des 2026, disetujui pembimbing 1).** Tiga nama di Tabel 3.1
+naskah awal (Restoran Sederhana Padang Fatmawati, Pempek Bung Cikini, Martabak Bangka
+Kemang) tidak ditemukan di Google Maps dan tautan tempat yang dipakai Oktober 2026 tidak
+tersimpan. Ketiganya diganti restoran yang memenuhi syarat awal yang sama (aktif, minimal
+300 ulasan) dengan kota dan kategori yang sama: r04 → Restoran Sederhana (SA) Cipete
+(Jakarta Selatan, Masakan Padang), r17 → Pempek Megaria (Jakarta Pusat, Masakan Palembang),
+r25 → Martabak Kubang Hayuda, Jl. Dr. Saharjo (Jakarta Selatan, Martabak). Kandidat r25
+pertama, Martabak Bandung Raya (Jl. RS Fatmawati), hanya menghasilkan 76 ulasan sah
+2021–2026 sehingga diganti; datanya diarsipkan di `data/raw/maps/_arsip_r25_martabak_bandung_raya_20261222/`. Tabel 3.1,
+Gambar 3.2–3.3, dan angka total ulasan di naskah direvisi mengikuti hasil scraping ulang. Karena itu **jangan jalankan `scripts/pilih_restoran.py --tulis`** (juga
 skrip lokal `tahap2_sampel.py`): keduanya menimpa kolom `sampel` dengan urutan otomatis.
 
 - Data mentah Oktober 2026 (2.992 ulasan, data pendahuluan tahap pertama) tidak tersimpan
