@@ -106,11 +106,10 @@ INTENSIFIER_WORDS: frozenset[str] = frozenset(
 # batas klausa, dan (b) memecah ulasan menjadi klausa saat mengekstraksi frasa
 # keluhan per aspek. Karena tanda baca dibuang pada tahap pembersihan, kata
 # penghubung inilah satu-satunya penanda batas klausa yang tersisa.
+# Daftarnya persis tujuh kata pada proposal subbab 2.4; jangan ditambah tanpa
+# merevisi naskah.
 CLAUSE_CONNECTORS: frozenset[str] = frozenset(
-    {
-        "dan", "tapi", "tetapi", "namun", "cuma", "serta", "sedangkan",
-        "sementara", "padahal", "walaupun", "meski", "meskipun", "kalau",
-    }
+    {"dan", "tapi", "tetapi", "namun", "cuma", "serta", "sedangkan"}
 )
 
 # --------------------------------------------------------------------------- #

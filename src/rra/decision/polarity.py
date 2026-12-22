@@ -24,6 +24,8 @@ dan tidak disembunyikan.
 
 from __future__ import annotations
 
+from rra.preprocess.resources import NEGATION_WORDS
+
 #: Kata bermuatan positif pada domain layanan restoran.
 POSITIVE_WORDS: frozenset[str] = frozenset(
     {
@@ -53,8 +55,19 @@ NEGATIVE_WORDS: frozenset[str] = frozenset(
     }
 )
 
-#: Penanda negasi yang dipakai pembersih teks sebagai awalan.
+#: Awalan negasi yang dibentuk pembersih teks: penanda negasi apa adanya
+#: ditambah garis bawah (``tidak_enak``, ``kurang_enak``, ``belum_datang``).
+NEGATION_PREFIXES: tuple[str, ...] = tuple(sorted(f"{kata}_" for kata in NEGATION_WORDS))
+#: Dipertahankan untuk kompatibilitas impor lama.
 NEGATION_PREFIX = "tidak_"
+
+
+def _negation_base(token: str) -> str | None:
+    """Kata dasar yang dinegasikan, atau ``None`` bila token tidak bernegasi."""
+    for awalan in NEGATION_PREFIXES:
+        if token.startswith(awalan) and len(token) > len(awalan):
+            return token[len(awalan):]
+    return None
 
 
 def clause_polarity(clause: str) -> int:
@@ -72,8 +85,8 @@ def clause_polarity(clause: str) -> int:
     """
     score = 0
     for token in clause.split():
-        if token.startswith(NEGATION_PREFIX):
-            base = token[len(NEGATION_PREFIX) :]
+        base = _negation_base(token)
+        if base is not None:
             if base in POSITIVE_WORDS:
                 score -= 1
             elif base in NEGATIVE_WORDS:

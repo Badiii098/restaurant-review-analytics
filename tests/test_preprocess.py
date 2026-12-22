@@ -72,6 +72,28 @@ def test_clean_clauses_are_individually_cleaned(cleaner: TextCleaner) -> None:
     assert all(clause == clause.lower() for clause in clauses)
 
 
+def test_penghubung_klausa_sama_dengan_proposal() -> None:
+    """Proposal subbab 2.4 menyebut tepat tujuh kata penghubung antarklausa."""
+    assert {"dan", "tapi", "tetapi", "namun", "cuma", "serta", "sedangkan"} == CLAUSE_CONNECTORS
+
+
+@pytest.mark.parametrize(("mentah", "token"), [
+    ("tidak enak", "tidak_enak"), ("kurang enak", "kurang_enak"),
+    ("belum datang", "belum_datang"), ("tanpa sambal", "tanpa_sambal"),
+])
+def test_penanda_negasi_ditempel_apa_adanya(cleaner: TextCleaner, mentah: str, token: str) -> None:
+    """Proposal subbab 2.4: penanda negasi ditempelkan apa adanya pada kata terdekat."""
+    assert token in cleaner.clean(mentah).split()
+
+
+def test_angka_dihapus_bersama_url_mention_sebelum_emoji(cleaner: TextCleaner) -> None:
+    """Proposal subbab 2.4: URL, mention, tagar, dan angka dihapus sebelum konversi emoji."""
+    tahap = cleaner.trace("nunggu 30 menit @kasir http://x.id #kecewa")
+    urutan = list(tahap)
+    assert urutan.index("03b_angka") < urutan.index("04_emoji")
+    assert "30" not in tahap["03b_angka"].split()
+
+
 def test_clause_connectors_are_removed_from_clean_text(cleaner: TextCleaner) -> None:
     result = cleaner.clean("makanan enak dan harga murah")
     for connector in CLAUSE_CONNECTORS:

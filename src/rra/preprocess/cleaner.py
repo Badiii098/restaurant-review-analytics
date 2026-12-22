@@ -98,6 +98,11 @@ class TextCleaner:
     def _step_mentions(self, text: str) -> str:
         return _MENTION_RE.sub(" ", text)
 
+    def _step_numbers(self, text: str) -> str:
+        # Proposal subbab 2.4: angka dihapus bersama URL, mention, dan tagar,
+        # sebelum konversi emoji.
+        return re.sub(r"\b\d+\b", " ", text)
+
     def _step_emoji(self, text: str) -> str:
         def replace(match: re.Match[str]) -> str:
             return " " + " ".join(EMOJI_MAP.get(ch, "") for ch in match.group()) + " "
@@ -115,10 +120,7 @@ class TextCleaner:
         return _KATA_RE.sub(lambda m: SLANG_MAP.get(m.group(), m.group()), text)
 
     def _step_punctuation(self, text: str) -> str:
-        text = _NON_WORD_RE.sub(" ", text)
-        if self.remove_numbers:
-            text = re.sub(r"\b\d+\b", " ", text)
-        return text
+        return _NON_WORD_RE.sub(" ", text)
 
     def _step_negation(self, text: str) -> str:
         """Tempelkan penanda negasi pada kata yang benar-benar dinegasikan.
@@ -164,11 +166,14 @@ class TextCleaner:
                 if target is None:
                     # Tidak ada kata bermakna yang tercakup (mis. negasi di
                     # akhir klausa: "rasanya kurang"). Penanda negasi tetap
-                    # dipertahankan agar makna kalimat tidak hilang.
-                    out.append("tidak")
+                    # dipertahankan apa adanya agar makna kalimat tidak hilang.
+                    out.append(token)
                     index += 1
                     continue
-                out.append(f"tidak_{tokens[target]}")
+                # Proposal subbab 2.4: penanda ditempelkan apa adanya pada kata
+                # bermakna terdekat ("tidak enak" -> "tidak_enak",
+                # "kurang enak" -> "kurang_enak").
+                out.append(f"{token}_{tokens[target]}")
                 index = target + 1
                 continue
             out.append(token)
@@ -201,6 +206,7 @@ class TextCleaner:
             ("01_lowercase", self.lowercase, "_step_lowercase"),
             ("02_url", self.remove_urls, "_step_urls"),
             ("03_mention_hashtag", self.remove_mentions_hashtags, "_step_mentions"),
+            ("03b_angka", self.remove_numbers, "_step_numbers"),
             ("04_emoji", self.convert_emoji, "_step_emoji"),
             ("05_elongasi", self.collapse_elongation, "_step_elongation"),
             ("06_slang", self.normalize_slang, "_step_slang"),
@@ -228,6 +234,8 @@ class TextCleaner:
             text = self._step_urls(text)
         if self.remove_mentions_hashtags:
             text = self._step_mentions(text)
+        if self.remove_numbers:
+            text = self._step_numbers(text)
         if self.convert_emoji:
             text = self._step_emoji(text)
         if self.collapse_elongation:
