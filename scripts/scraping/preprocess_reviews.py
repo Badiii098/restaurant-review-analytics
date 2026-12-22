@@ -30,10 +30,10 @@ RAW = ROOT / "data" / "raw" / "maps"
 OUT = ROOT / "data" / "processed" / "scraping"
 
 FIELDS = [
-    "kode_restoran", "nama_tempat_maps", "kota", "review_id", "penulis", "rating",
+    "kode_restoran", "nama_tempat_maps", "kota", "review_id", "rating",
     "tanggal", "tanggal_presisi", "tanggal_teks", "teks", "teks_normal",
-    "respons_pemilik", "panjang_karakter", "jumlah_kata", "flag_noise", "alasan_noise",
-    "duplikat", "dalam_rentang", "local_guide", "sumber_url", "diambil_pada",
+    "panjang_karakter", "jumlah_kata", "flag_noise", "alasan_noise",
+    "duplikat", "dalam_rentang", "sumber_url", "diambil_pada",
 ]
 
 
@@ -63,12 +63,12 @@ def main() -> int:
         raise SystemExit("Tidak ada data pada data/raw/maps/. Jalankan scripts/scraping/scrape_maps.py lebih dulu.")
     OUT.mkdir(parents=True, exist_ok=True)
 
-    # 1) tandai duplikat (kombinasi restoran + penulis + teks normal + tanggal teks)
+    # 1) tandai duplikat (kombinasi restoran + rating + teks normal + tanggal teks; tanpa nama penulis)
     seen: set[tuple] = set()
     dup = 0
     for r in rows:
         r["teks_normal"] = normalize_text(r.get("teks", ""))
-        key = (r.get("kode_restoran"), r.get("penulis"), r["teks_normal"], r.get("tanggal_teks"))
+        key = (r.get("kode_restoran"), r.get("rating"), r["teks_normal"], r.get("tanggal_teks"))
         if r["teks_normal"] and key in seen:
             r["duplikat"] = True
             dup += 1

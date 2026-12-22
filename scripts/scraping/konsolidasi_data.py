@@ -6,7 +6,7 @@ ulasan terhitung dobel.
 
 Aturan:
   * gabungkan semua `data/raw/maps/<kode>_*.jsonl`
-  * deduplikasi: `review_id`, lalu (teks_normal, penulis, tanggal)
+  * deduplikasi: `review_id`, lalu (teks_normal, rating, tanggal); nama penulis tidak dipakai
   * urutkan tanggal terbaru -> terlama (sesuai sortir "Terbaru" di Maps)
   * simpan maksimal `--maks` baris (default 400) ke `<kode>_hasil.jsonl`
   * berkas sumber lain dipindahkan ke `data/raw/maps/_arsip_lama/`
@@ -46,7 +46,7 @@ def kunci_unik(b: dict) -> tuple:
     return (
         "isi",
         (b.get("teks_normal") or "").strip().lower(),
-        (b.get("penulis") or "").strip().lower(),
+        b.get("rating"),
         b.get("tanggal") or b.get("tanggal_teks") or "",
     )
 

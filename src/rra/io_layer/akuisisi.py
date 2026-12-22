@@ -13,7 +13,8 @@ Aturan mengikuti BAB III:
 * ``Tersediaᵢ`` = jumlah ulasan sah dalam rentang tahun;
   ``Targetᵢ = min(Tersediaᵢ, 625)`` (persamaan 3.1) dan yang dipakai adalah
   ulasan sah **terbaru** (selaras dengan pengambilan berurut "Terbaru");
-* nama penulis hanya dipakai di dalam kunci duplikat dan tidak pernah ditulis keluar;
+* nama penulis tidak dibaca maupun disimpan (proposal subbab 3.1.3); setiap ulasan
+  berkode acak, sehingga duplikat dikenali dari isinya;
 * pengambilan per restoran berhenti ketika ulasan sudah melewati awal rentang
   tahun (:func:`lewat_batas_tahun`) atau ulasan habis, dengan batas pengaman
   jumlah kartu; bila batas pengaman yang menghentikan, ``Tersedia`` adalah
@@ -28,7 +29,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -130,22 +131,64 @@ def baca_jsonl(maps_dir: Path) -> list[dict[str, Any]]:
                     "rating": float(rating) if isinstance(rating, (int, float)) else None,
                     "text": (r.get("teks") or "").strip(),
                     "date": r.get("tanggal") or None,
-                    "_penulis": r.get("penulis") or "",
                     "_terjemahan": bool(r.get("terjemahan")),
+                    "_tanggal_teks": str(r.get("tanggal_teks") or ""),
+                    "_presisi": str(r.get("tanggal_presisi") or ""),
                 })
     return baris
+
+
+#: Lebar ketidakpastian (hari) tanggal perkiraan menurut satuan penanda relatif Google Maps.
+_SATUAN_RELATIF: tuple[tuple[tuple[str, ...], int], ...] = (
+    (("tahun", "year"), 365), (("bulan", "month"), 30), (("minggu", "week"), 7),
+    (("hari", "day", "kemarin", "yesterday"), 1),
+)
+
+
+def satuan_relatif(tanggal_teks: str) -> int:
+    """Lebar satuan (hari) penanda tanggal relatif; 0 bila tanggal pasti atau tak dikenal."""
+    teks = (tanggal_teks or "").lower()
+    for kata, hari in _SATUAN_RELATIF:
+        if any(k in teks for k in kata):
+            return hari
+    return 0
+
+
+def di_batas_rentang(tanggal: str | None, tanggal_teks: str, presisi: str,
+                     rentang: tuple[int, int]) -> bool:
+    """Benar bila tanggal perkiraan bisa jatuh di kedua sisi batas rentang tahun.
+
+    Proposal subbab 3.1.3: tanggal ulasan dikonversi dari penanda relatif Google
+    Maps ("3 bulan lalu") dan ulasan yang perkiraan tanggalnya berada di batas
+    rentang tahun ditandai. Tanggal perkiraan memiliki ketidakpastian selebar satu
+    satuan penandanya; bila jendela [tanggal - satuan, tanggal + satuan] melintasi
+    1 Januari tahun awal atau 31 Desember tahun akhir, ulasan ditandai. Tanda ini
+    tidak mengeluarkan ulasan; ia dilaporkan sebagai batasan.
+    """
+    if not tanggal or presisi == "exact":
+        return False
+    satuan = satuan_relatif(tanggal_teks)
+    if satuan <= 0:
+        return False
+    try:
+        hari = date.fromisoformat(str(tanggal)[:10])
+    except ValueError:
+        return False
+    awal, akhir = date(rentang[0], 1, 1), date(rentang[1], 12, 31)
+    bawah, atas = hari - timedelta(days=satuan), hari + timedelta(days=satuan)
+    return (bawah < awal <= atas) or (bawah <= akhir < atas)
 
 
 def tandai(baris: Sequence[Mapping[str, Any]], rentang: tuple[int, int]) -> list[dict[str, Any]]:
     """Salin setiap baris dan tambahkan kolom boolean untuk setiap :data:`TANDA` serta ``sah``.
 
     Duplikat: ``review_id`` yang sudah muncul, atau kombinasi
-    (restoran, penulis, teks ternormalisasi) yang sudah muncul. Kemunculan
+    (restoran, rating, tanggal, teks ternormalisasi) yang sudah muncul. Kemunculan
     pertama tetap sah; kemunculan berikutnya ditandai.
     """
     awal, akhir = rentang
     id_terlihat: set[str] = set()
-    kunci_terlihat: set[tuple[str, str, str]] = set()
+    kunci_terlihat: set[tuple] = set()
     hasil: list[dict[str, Any]] = []
     for asal in baris:
         r = dict(asal)
@@ -153,7 +196,7 @@ def tandai(baris: Sequence[Mapping[str, Any]], rentang: tuple[int, int]) -> list
         normal = normalisasi(teks)
         r["tanpa_teks"] = not teks.strip()
         r["hanya_simbol"] = bool(teks.strip()) and bool(_HANYA_SIMBOL.fullmatch(teks.strip()))
-        kunci = (r.get("kode") or "", r.get("_penulis") or "", normal)
+        kunci = (r.get("kode") or "", r.get("rating"), r.get("date") or "", normal)
         r["duplikat"] = r["review_id"] in id_terlihat or (bool(normal) and kunci in kunci_terlihat)
         id_terlihat.add(r["review_id"])
         if normal:
@@ -161,6 +204,8 @@ def tandai(baris: Sequence[Mapping[str, Any]], rentang: tuple[int, int]) -> list
         tahun = (r.get("date") or "")[:4]
         r["luar_rentang"] = not (tahun.isdigit() and awal <= int(tahun) <= akhir)
         r["terjemahan_google"] = bool(r.get("_terjemahan")) or bool(_PENANDA_TERJEMAHAN.search(teks))
+        r["tanggal_di_batas"] = di_batas_rentang(r.get("date"), r.get("_tanggal_teks", ""),
+                                                 r.get("_presisi", ""), rentang)
         r["sah"] = not any(r[t] for t in TANDA)
         hasil.append(r)
     return hasil
@@ -229,7 +274,7 @@ def batasi(bertanda: Iterable[Mapping[str, Any]], batas: int,
 
 def ke_kontrak(baris: Iterable[Mapping[str, Any]],
                nama: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
-    """Ambil kolom kontrak ``RawReview`` saja (tanpa penulis dan tanda).
+    """Ambil kolom kontrak ``RawReview`` saja (tanpa tanda).
 
     ``restaurant`` diisi nama restoran dari ``config/restaurants.csv`` (``nama``:
     kode → nama), sama dengan kolom ``restoran`` pada berkas urutan pakar.
@@ -265,6 +310,7 @@ def rekap(kandidat: Sequence[Mapping[str, str]], bertanda: Sequence[Mapping[str,
             "kode": kode, "nama": row.get("nama", ""), "kota": row.get("kota", ""),
             "kategori": row.get("kategori", ""), "mentah": len(data),
             **{t: sum(1 for r in data if r[t]) for t in TANDA},
+            "tanggal_di_batas": sum(1 for r in data if r.get("tanggal_di_batas")),
             "tersedia": tersedia, "target": min(tersedia, int(batas)),
             "dipakai": int(n_dipakai.get(kode, 0)), "sampel": kode in sampel,
             "status": str(meta.get(kode, {}).get("status") or ""),

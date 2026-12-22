@@ -79,7 +79,7 @@ def main() -> int:
     dipakai = batasi(bertanda, batas, restoran=sampel) if sampel else []
 
     _tulis_csv(root / "data" / "processed" / "scraping" / "ulasan_bertanda.csv", bertanda,
-               ["review_id", "kode", "rating", "date", "text", *TANDA, "sah"])
+               ["review_id", "kode", "rating", "date", "text", *TANDA, "sah", "tanggal_di_batas"])
     meta = baca_meta(maps)
     ringkas = rekap(kandidat, bertanda, dipakai, batas, sampel, meta)
     _tulis_csv(root / "reports" / "rekap_restoran.csv", ringkas, list(ringkas[0]) if ringkas else ["kode"])

@@ -27,8 +27,7 @@ RAW_DIR = ROOT / "data" / "raw" / "maps"
 OUT_DIR = ROOT / "data" / "processed" / "scraping"
 
 KOLOM_ULASAN = ["review_id", "nama_restoran", "kota", "rating", "tanggal",
-                "tanggal_presisi", "teks", "respons_pemilik", "penulis",
-                "local_guide", "sumber_url", "diambil_pada"]
+                "tanggal_presisi", "teks", "sumber_url", "diambil_pada"]
 
 
 def baca_config() -> list[dict]:

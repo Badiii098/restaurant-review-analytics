@@ -103,7 +103,7 @@ def _jalankan(browser, kartu: list[dict], **opsi):
               "hari_ini": HARI_INI, "jeda": JEDA, "verbose": False}
     data, stat = sm.kumpulkan(page, **{**bawaan, **opsi})
     page.close()
-    return {d["review_id"]: d for d in data}, stat
+    return data, stat
 
 
 def test_berhenti_setelah_ulasan_sebelum_2021_dan_simpan_semua_kartu(browser) -> None:
@@ -111,11 +111,16 @@ def test_berhenti_setelah_ulasan_sebelum_2021_dan_simpan_semua_kartu(browser) ->
     data, stat = _jalankan(browser, kartu)
     assert stat["berhenti"] == "batas_tahun"
     assert 170 <= len(data) < 300                      # tidak menggulir sampai habis
-    assert all(f"rv{i:04d}" in data for i in range(150))   # seluruh ulasan dalam rentang terambil
-    tanpa_teks = [k for k in data.values() if not k["teks"]]
+    per_teks = {d["teks"]: d for d in data if d["teks"]}
+    # seluruh ulasan berteks dalam rentang terambil
+    assert all(k["teks"] in per_teks for k in kartu[:150] if k["teks"] and not k.get("penuh"))
+    tanpa_teks = [k for k in data if not k["teks"]]
     assert tanpa_teks and len(tanpa_teks) == sum(1 for k in kartu[:len(data)] if not k["teks"])
-    assert data["rv0002"]["teks"] == "Makanannya enak tapi parkir sempit sekali"
-    assert data["rv0005"]["terjemahan"] == 1 and data["rv0006"]["terjemahan"] == 0
+    assert "Makanannya enak tapi parkir sempit sekali" in per_teks
+    assert per_teks["ulasan nomor 5"]["terjemahan"] == 1 and per_teks["ulasan nomor 6"]["terjemahan"] == 0
+    # proposal 3.1.3: hanya teks, rating, tanggal; tanpa nama penulis maupun ID Google
+    assert all(set(d) == {"urut", "rating_label", "tanggal_teks", "teks", "terjemahan"} for d in data)
+    assert not any("Penulis" in str(v) or "rv0" in str(v) for d in data for v in d.values())
     assert stat["tanggal_tertua"] < "2021-01-01" and stat["kartu"] == len(data)
 
 
@@ -136,7 +141,7 @@ def test_batas_pengaman_dan_daftar_habis(browser) -> None:
 def test_mode_pilot_berhenti_di_target_berteks(browser) -> None:
     data, stat = _jalankan(browser, _kartu(300, n_baru=300), target=30)
     assert stat["berhenti"] == "target"
-    assert sum(1 for k in data.values() if k["teks"]) >= 30
+    assert sum(1 for k in data if k["teks"]) >= 30
 
 
 def test_checkpoint_dipanggil_selama_pengambilan(browser) -> None:
@@ -216,13 +221,16 @@ def test_tulis_hasil_tidak_mencampur_tempat_dan_tidak_menimpa_saat_gagal(tmp_pat
     (tmp_path / "r03_hasil.jsonl").write_text("".join(json.dumps(b) + "\n" for b in lama), encoding="utf-8")
 
     def kartu(i):
-        return {"review_id": f"y{i}", "tanggal_teks": "2 minggu lalu", "teks": "enak", "rating_label": "5 bintang"}
+        return {"urut": i, "tanggal_teks": "2 minggu lalu", "teks": f"enak {i}", "rating_label": "5 bintang"}
 
     baru = {"status": "ok", "data": [kartu(i) for i in range(2)],
             "info": {"nama": "Solaria Grand Indonesia"}, "stat": {"berhenti": "batas_tahun"}}
     jalur = sm.tulis_hasil("r03", "Solaria Grand Indonesia", baru, aturan)
     isi = [json.loads(b) for b in jalur.read_text(encoding="utf-8").splitlines()]
-    assert [b["review_id"] for b in isi] == ["y0", "y1"]
+    assert [b["teks"] for b in isi] == ["enak 0", "enak 1"]
+    kode = [b["review_id"] for b in isi]
+    assert len(set(kode)) == 2 and all(k.startswith("u") and len(k) == 17 for k in kode)
+    assert all("penulis" not in b for b in isi)
 
     gagal = {"status": "tempat_tidak_cocok", "data": [], "info": {"nama": "Lain"}}
     sm.tulis_hasil("r03", "Solaria Grand Indonesia", gagal, aturan)

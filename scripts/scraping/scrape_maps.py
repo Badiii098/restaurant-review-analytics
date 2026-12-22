@@ -36,7 +36,7 @@ Aturan berhenti (BAB III)
     python scripts/scraping/scrape_maps.py --cdp http://127.0.0.1:9222 --limit 3
 
 Keluaran
-    data/raw/maps/<kode>_hasil.jsonl      satu baris = satu ulasan (akumulatif, dedup review_id)
+    data/raw/maps/<kode>_hasil.jsonl      satu baris = satu ulasan berkode acak (akumulatif, dedup isi ulasan)
     data/raw/maps/<kode>_hasil.meta.json  info tempat, alasan berhenti, aturan
     logs/scraping/run_<stempel>.json      ringkasan satu kali jalan
 """
@@ -49,6 +49,7 @@ import json
 import random
 import re
 import shutil
+import secrets
 import subprocess
 import sys
 import urllib.request
@@ -255,30 +256,52 @@ JS_BUKA_TEKS_PANJANG = """
 """
 
 #: Panen bertahap: hanya kartu baru, lalu tandai data-rra agar tidak dibaca ulang.
+#:
+#: Proposal subbab 3.1.3: yang diambil hanya teks ulasan, rating bintang, dan
+#: penanda tanggal. Nama penulis, foto profil, tautan profil, ID ulasan Google,
+#: balasan pemilik, dan jumlah suka tidak dibaca. ``urut`` adalah nomor urut
+#: kartu yang diberikan skrip ini sendiri (bukan dari Google) agar kartu yang
+#: sama tidak dipanen dua kali. ``terjemahan`` hanya memeriksa keberadaan
+#: penanda "Diterjemahkan oleh Google" untuk kriteria inklusi berbahasa Indonesia.
 JS_AMBIL_ULASAN = """
 () => {
+  window.__rraUrut = window.__rraUrut || 0;
+  const PENANDA = /^(diterjemahkan oleh google|translated by google)/i;
   return (""" + _JS_KARTU_BARU + """).map(k => {
-    const penulis = k.querySelector('.d4r55');
     const ratingEl = k.querySelector('span[role="img"][aria-label]');
     const teksEl = k.querySelector('.wiI7pd') || k.querySelector('.MyEned span');
     const tgl = k.querySelector('span.rsqaWe');
-    const suka = k.querySelector('button[aria-label*="Suka"], span[aria-label*="Suka"]');
-    const resp = k.querySelector('.CDe7pd .wiI7pd');
-    k.dataset.rra = '1';
+    const terjemahan = [...k.querySelectorAll('span, div, button')]
+      .some(e => e.children.length === 0 && PENANDA.test((e.textContent || '').trim()));
+    window.__rraUrut += 1;
+    k.dataset.rra = String(window.__rraUrut);
     return {
-      review_id: k.getAttribute('data-review-id'),
-      penulis: penulis ? penulis.innerText.trim() : '',
+      urut: window.__rraUrut,
       rating_label: ratingEl ? ratingEl.getAttribute('aria-label') : '',
       tanggal_teks: tgl ? tgl.innerText.trim() : '',
       teks: teksEl ? teksEl.innerText.replace(/\\n+/g, ' ').trim() : '',
-      respons_pemilik: resp ? resp.innerText.replace(/\\n+/g, ' ').trim() : '',
-      suka_teks: suka ? (suka.getAttribute('aria-label') || suka.innerText || '').trim() : '',
-      local_guide: /\\.Local Guide/i.test(k.innerText) ? 1 : 0,
-      terjemahan: /diterjemahkan oleh google|translated by google/i.test(k.innerText) ? 1 : 0
+      terjemahan: terjemahan ? 1 : 0
     };
   });
 }
 """
+
+
+def kunci_isi(item: dict) -> tuple:
+    """Kunci identitas ulasan tanpa ID Google: teks, rating, dan penanda tanggal.
+
+    Ulasan tanpa teks tidak dapat dibedakan dari isinya, sehingga memakai
+    nomor urut kartu; ulasan semacam itu tidak dipakai analisis (tanpa_teks).
+    """
+    teks = (item.get("teks") or "").strip()
+    if not teks:
+        return ("#", item.get("urut"))
+    return (teks, item.get("rating_label") or "", item.get("tanggal_teks") or "")
+
+
+def kode_acak() -> str:
+    """Kode ulasan acak (proposal subbab 3.1.3), tidak dapat ditelusuri ke Google."""
+    return "u" + secrets.token_hex(8)
 
 JS_SCROLLER = """
 () => {
@@ -555,7 +578,7 @@ def kumpulkan(page, *, sampai_tahun: int, maks_kartu: int, max_scroll: int,
 
     Google Maps hanya memuat batch ulasan berikutnya bila menerima event wheel
     asli di atas panel; menyetel scrollTop / window.scrollBy tidak memicu
-    pemuatan. Semua kartu ber-``review_id`` disimpan, termasuk yang tanpa teks.
+    pemuatan. Semua kartu disimpan, termasuk yang tanpa teks.
 
     Berhenti (``stat["berhenti"]``):
       target          ``target`` ulasan berteks tercapai (mode --pilot)
@@ -572,9 +595,9 @@ def kumpulkan(page, *, sampai_tahun: int, maks_kartu: int, max_scroll: int,
     def serap() -> int:
         baru = 0
         for item in panen(page):
-            rid = item.get("review_id")
-            if rid and rid not in kumpulan:
-                kumpulan[rid] = item
+            kunci = kunci_isi(item)
+            if kunci not in kumpulan:
+                kumpulan[kunci] = item
                 tanggal.append(parse_date(item.get("tanggal_teks", ""), hari_ini)[0])
                 baru += 1
         return baru
@@ -770,8 +793,7 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, aturan: dict) -> Path:
             "kota": hasil.get("kota"),
             "kategori_config": hasil.get("kategori"),
             "peringkat_ke": i,
-            "review_id": r.get("review_id"),
-            "penulis": r.get("penulis"),
+            "review_id": kode_acak(),
             "rating": rating,
             "rating_label": r.get("rating_label"),
             "tanggal_teks": r.get("tanggal_teks"),
@@ -779,15 +801,12 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, aturan: dict) -> Path:
             "tanggal_presisi": presisi,
             "teks": r.get("teks"),
             "teks_normal": normalize_text(r.get("teks") or ""),
-            "respons_pemilik": r.get("respons_pemilik"),
-            "suka_teks": r.get("suka_teks"),
-            "local_guide": r.get("local_guide"),
             "terjemahan": r.get("terjemahan", 0),
             "sumber_url": (hasil.get("info") or {}).get("url"),
             "diambil_pada": ambil_pada,
         })
 
-    # gabung dengan hasil run sebelumnya (akumulatif, dedup per review_id)
+    # gabung dengan hasil run sebelumnya (akumulatif, dedup per isi ulasan)
     lama = []
     for berkas in berkas_lama:
         with berkas.open(encoding="utf-8") as fh:
@@ -801,8 +820,13 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, aturan: dict) -> Path:
     nama_kini = (hasil.get("info") or {}).get("nama")
     if nama_kini:                   # jangan campur ulasan dari tempat lain (run tanpa URL)
         lama = [b for b in lama if not b.get("nama_tempat_maps") or b["nama_tempat_maps"] == nama_kini]
-    sudah = {b.get("review_id") for b in lama if b.get("review_id")}
-    gabung = lama + [b for b in baris if b.get("review_id") not in sudah]
+    # Tanpa ID Google, ulasan yang sama dari run sebelumnya dikenali dari isinya.
+    def kunci_baris(b: dict) -> tuple | None:
+        teks = (b.get("teks") or "").strip()
+        return (teks, b.get("rating"), b.get("tanggal")) if teks else None
+
+    sudah = {kunci_baris(b) for b in lama} - {None}
+    gabung = lama + [b for b in baris if kunci_baris(b) is None or kunci_baris(b) not in sudah]
     for i, b in enumerate(gabung, 1):
         b["peringkat_ke"] = i
     baris = gabung

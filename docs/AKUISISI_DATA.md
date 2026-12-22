@@ -13,7 +13,7 @@ Google Maps untuk penelitian ABSA pada restoran. Skripnya:
 |---|---|
 | Populasi | Ulasan publik berbahasa Indonesia pada restoran di Jabodetabek, terbit 2021–2026 |
 | Kerangka sampel | 25 restoran kandidat berulasan banyak dengan kategori masakan beragam (`config/restaurants.csv`) |
-| Teknik | **Purposive dua tahap**: dari 25 restoran kandidat, **18 restoran** lolos syarat awal; dari 18 itu dipilih **8 restoran** sampel dengan `scripts/pilih_restoran.py` (urut jumlah ulasan 2021–2026, maks. 2 per kategori, target = min(tersedia, 625)). Tujuh kandidat dikeluarkan pada tahap 1 (`aktif=0`): r06, r11, r14, r16, r18, r24, r20 |
+| Teknik | **Purposive dua tahap**: dari 25 restoran kandidat, **18 restoran** lolos syarat awal; dari 18 itu dipilih **8 restoran** sampel (urut jumlah ulasan 2021–2026, maks. 2 per kategori, target = min(tersedia, 625)); sampel dikunci ke Tabel 3.1 proposal, lihat 1.1. Tujuh kandidat dikeluarkan pada tahap 1 (`aktif=0`): r06, r11, r14, r16, r18, r24, r20 |
 | Target per restoran | **min(Tersedia, 625)**, persamaan (3.1); bila tersedia > 625 dipakai 625 ulasan sah **terbaru** |
 | Urutan pengambilan | Urutkan **Terbaru** (*Newest*) agar periode 2021–2026 tercakup, bukan "Paling relevan" |
 | Aturan berhenti | Sampai ulasan sebelum 2021 muncul atau daftar habis; batas pengaman 3.000 kartu (lihat bagian 4) |
@@ -29,6 +29,26 @@ tetap terwakili; bobot kelas SVM `balanced`.
 > dan tidak boleh dikutip. Angka baru diisi dari `reports/rekap_restoran.csv` dan
 > `reports/tabel_3_1.md` setelah pengambilan ulang.
 
+### 1.1 Sampel dikunci ke Tabel 3.1 proposal final (keputusan 22 Des 2026)
+
+Sampel delapan restoran **tidak dipilih ulang** secara otomatis; kolom `sampel=1` pada
+`config/restaurants.csv` ditetapkan sama dengan Tabel 3.1 proposal: r01, r02, r04
+(Sederhana Padang **Fatmawati**), r07, r09, r13, r17 (Pempek Bung Cikini), r25 (Martabak
+Bangka Kemang). Karena itu **jangan jalankan `scripts/pilih_restoran.py --tulis`** (juga
+skrip lokal `tahap2_sampel.py`): keduanya menimpa kolom `sampel` dengan urutan otomatis.
+
+- Data mentah Oktober 2026 (2.992 ulasan, data pendahuluan tahap pertama) tidak tersimpan
+  lagi dan tidak dapat direproduksi persis karena isi Google Maps berubah. Sesuai proposal
+  subbab 3.1.3, tahap kedua melengkapi setiap restoran sampai min(tersedia, 625) dan jumlah
+  akhirnya dilaporkan pada Bab IV.
+- r04, r17, r25 harus diverifikasi tempatnya (`url` dan `nama_maps`, bagian 4.1) lalu
+  diambil ulang; `target_sampel` dibiarkan kosong sampai datanya ada.
+- Hasil pengambilan cabang Ampera Raya (pengganti r04 sebelumnya) dipindahkan ke
+  `data/raw/maps/_arsip_r04_ampera_raya_20261215/`, tidak dihapus. Data r08 dan r22
+  tetap di `data/raw/maps/` tetapi bukan sampel.
+- Bila tempat r17/r25 di Maps ternyata hanya memiliki sedikit ulasan, restoran tetap
+  dianalisis dan kekurangannya dicatat sebagai batasan (proposal subbab 3.1.3).
+
 ## 2. Kriteria inklusi dan eksklusi
 
 **Inklusi**
@@ -40,7 +60,7 @@ tetap terwakili; bobot kelas SVM `balanced`.
 **Eksklusi (ditandai, tidak dihapus)**
 1. Ulasan tanpa teks / hanya rating bintang → `tanpa_teks`.
 2. Teks hanya emoji/simbol → `hanya_simbol`.
-3. Duplikat (`review_id` sama, atau restoran + penulis + teks ternormalisasi sama) → `duplikat`.
+3. Duplikat (`review_id` sama, atau restoran + rating + tanggal + teks ternormalisasi sama) → `duplikat`.
 4. Ulasan di luar rentang tahun atau tanggal tak terbaca → `luar_rentang`.
 5. Terjemahan otomatis Google (bukan teks asli berbahasa Indonesia) → `terjemahan_google`.
 
@@ -52,12 +72,18 @@ sesudah penyaringan dapat dilaporkan di Bab IV (bukan dihapus diam-diam).
 | Kelompok | Kolom |
 |---|---|
 | Identitas tempat | `kode_restoran`, `nama_restoran_config`, `nama_tempat_maps`, `alamat`, `kota`, `kategori_config` |
-| Identitas ulasan | `review_id`, `penulis`, `local_guide`, `suka_teks` |
+| Identitas ulasan | `review_id` — kode acak (`u` + 16 heksadesimal) yang dibuat scraper, bukan ID Google |
 | Polaritas | `rating`, `rating_label` |
 | Waktu | `tanggal_teks`, `tanggal`, `tanggal_presisi` (`exact` / `relative` / `none`) |
 | Isi | `teks` (asli, utuh setelah "Lainnya"), `teks_normal` (untuk deduplikasi), `terjemahan` (0/1) |
-| Konteks | `respons_pemilik`, `sumber_url`, `diambil_pada` |
-| Tanda (`siapkan_ulasan.py`) | `tanpa_teks`, `hanya_simbol`, `duplikat`, `luar_rentang`, `terjemahan_google`, `sah` |
+| Konteks | `sumber_url`, `diambil_pada` |
+
+Sesuai proposal subbab 3.1.3, scraper **hanya membaca teks ulasan, rating bintang, dan
+penanda tanggal** (ditambah penanda "Diterjemahkan oleh Google" untuk kriteria inklusi).
+Nama penulis, foto profil, tautan profil, ID ulasan Google, balasan pemilik, jumlah suka, dan
+penanda Local Guide tidak dibaca dan tidak disimpan. Data yang diambil sebelum aturan ini
+dibersihkan dengan `scripts/scraping/anonimkan_data_mentah.py` (22 Des 2026).
+| Tanda (`siapkan_ulasan.py`) | `tanpa_teks`, `hanya_simbol`, `duplikat`, `luar_rentang`, `terjemahan_google`, `sah`; `tanggal_di_batas` (perkiraan tanggal di batas rentang tahun, ditandai tanpa dikeluarkan) |
 
 **Catatan presisi tanggal.** Google Maps menampilkan tanggal relatif ("2 tahun lalu").
 Skrip menurunkan tanggal perkiraan dari hari pengambilan dan **menandainya** `relative`.
@@ -188,7 +214,7 @@ Waktu perkiraan: 10–30 menit per restoran, tergantung jumlah ulasan sejak 2021
 .venv/bin/python scripts/scraping/siapkan_ulasan.py
 ```
 
-Setelah itu lanjutkan alur iterasi 1 (README bagian 5.1): label pilot, `evaluate --iterasi 1`, lalu `run`.
+Setelah itu lanjutkan alur README bagian 5.1: anotasi (docs/ANOTASI.md), `evaluate --iterasi 1`, lalu `run`.
 
 ## 7. Etika, kepatuhan, dan batasan
 

@@ -44,16 +44,16 @@ def _tulis(folder: Path, kode: str, baris: list[dict]) -> None:
 
 def _contoh(folder: Path) -> None:
     _tulis(folder, "r01", [
-        {"review_id": "a", "penulis": "Budi", "rating": 5, "teks": "Enak!", "tanggal": "2025-03-01"},
-        {"review_id": "b", "penulis": "Sari", "rating": 1, "teks": "", "tanggal": "2025-03-02"},
-        {"review_id": "c", "penulis": "Tono", "rating": 4, "teks": "👍👍 !!", "tanggal": "2025-03-03"},
-        {"review_id": "a", "penulis": "Budi", "rating": 5, "teks": "Enak!", "tanggal": "2025-03-01"},
-        {"review_id": "d", "penulis": "Budi", "rating": 5, "teks": "enak", "tanggal": "2025-03-04"},
-        {"review_id": "e", "penulis": "Ani", "rating": 2, "teks": "Lama", "tanggal": "2020-12-31"},
-        {"review_id": "f", "penulis": "Ani", "rating": 3, "teks": "Biasa", "tanggal": "2021-01-01"},
-        {"review_id": "g", "penulis": "Joe", "rating": 4,
+        {"review_id": "a", "rating": 5, "teks": "Enak!", "tanggal": "2025-03-01"},
+        {"review_id": "b", "rating": 1, "teks": "", "tanggal": "2025-03-02"},
+        {"review_id": "c", "rating": 4, "teks": "👍👍 !!", "tanggal": "2025-03-03"},
+        {"review_id": "a", "rating": 5, "teks": "Enak!", "tanggal": "2025-03-01"},
+        {"review_id": "d", "rating": 5, "teks": "enak", "tanggal": "2025-03-01"},
+        {"review_id": "e", "rating": 2, "teks": "Lama", "tanggal": "2020-12-31"},
+        {"review_id": "f", "rating": 3, "teks": "Biasa", "tanggal": "2021-01-01"},
+        {"review_id": "g", "rating": 4,
          "teks": "(Diterjemahkan oleh Google) Makanan enak (Asli) Good food", "tanggal": "2024-01-01"},
-        {"review_id": "h", "penulis": "Rina", "rating": 2, "teks": "Antri lama", "tanggal": None},
+        {"review_id": "h", "rating": 2, "teks": "Antri lama", "tanggal": None},
     ])
 
 
@@ -68,7 +68,7 @@ def test_setiap_jenis_ulasan_tak_sah_ditandai_bukan_dihapus(tmp_path: Path) -> N
     assert tanda["b1"] == ["tanpa_teks"]
     assert tanda["c2"] == ["hanya_simbol"]
     assert tanda["a3"] == ["duplikat"]          # review_id sama
-    assert tanda["d4"] == ["duplikat"]          # penulis + teks ternormalisasi sama
+    assert tanda["d4"] == ["duplikat"]          # isi sama: rating, tanggal, teks ternormalisasi
     assert tanda["e5"] == ["luar_rentang"]
     assert tanda["g7"] == ["terjemahan_google"]
     assert tanda["h8"] == ["luar_rentang"]      # tanggal tak terbaca
@@ -76,13 +76,13 @@ def test_setiap_jenis_ulasan_tak_sah_ditandai_bukan_dihapus(tmp_path: Path) -> N
 
 def test_ulasan_pendek_tetap_sah() -> None:
     baris = [{"review_id": "x", "kode": "r01", "text": "ok", "date": "2023-01-01",
-              "rating": 4.0, "_penulis": ""}]
+              "rating": 4.0}]
     assert tandai(baris, RENTANG)[0]["sah"]
 
 
 def test_batas_mengambil_ulasan_sah_terbaru_dan_deterministik() -> None:
     baris = [{"review_id": f"id{i:04d}", "kode": "r01", "text": f"ulasan {i}",
-              "date": f"202{1 + i % 6}-0{1 + i % 9}-1{i % 10}", "rating": 4.0, "_penulis": ""}
+              "date": f"202{1 + i % 6}-0{1 + i % 9}-1{i % 10}", "rating": 4.0}
              for i in range(900)]
     bertanda = tandai(baris, RENTANG)
     dipakai = batasi(bertanda, 625)
@@ -119,7 +119,6 @@ def test_keluaran_memenuhi_kontrak_tanpa_penulis(tmp_path: Path) -> None:
         penulis.writerows(kontrak)
     ulasan = ReviewLoader.from_csv(berkas)
     assert [u.review_id for u in ulasan] == ["a", "f"]
-    assert "Budi" not in berkas.read_text(encoding="utf-8")
 
 
 def _proyek(tmp_path: Path, sampel: bool) -> Path:
@@ -174,9 +173,9 @@ def test_aturan_berhenti_butuh_ulasan_lama_beruntun() -> None:
 
 def test_kolom_terjemahan_dari_scraper_ditandai(tmp_path: Path) -> None:
     _tulis(tmp_path, "r01", [
-        {"review_id": "t", "penulis": "X", "rating": 5, "teks": "Makanan enak", "tanggal": "2024-01-01",
+        {"review_id": "t", "rating": 5, "teks": "Makanan enak", "tanggal": "2024-01-01",
          "terjemahan": 1},
-        {"review_id": "u", "penulis": "Y", "rating": 5, "teks": "Makanan enak", "tanggal": "2024-01-01",
+        {"review_id": "u", "rating": 5, "teks": "Makanan enak sekali", "tanggal": "2024-01-01",
          "terjemahan": 0},
     ])
     bertanda = {r["review_id"]: r for r in tandai(baca_jsonl(tmp_path), RENTANG)}
@@ -237,3 +236,23 @@ def test_perlu_diulang_membaca_status_meta() -> None:
             "r03": {"status": "tempat_tidak_cocok"}}
     assert perlu_diulang(kandidat, {"r01", "r02", "r04"}, meta) == \
         [("r03", "tempat_tidak_cocok"), ("r05", "belum_di_scrape")]
+
+
+def test_tanggal_perkiraan_di_batas_rentang_ditandai() -> None:
+    """Proposal 3.1.3: ulasan yang perkiraan tanggalnya di batas rentang tahun ditandai."""
+    from rra.io_layer.akuisisi import di_batas_rentang
+
+    # "5 tahun lalu" ≈ 2021-12-15: jendela ±365 hari melintasi 1 Januari 2021
+    assert di_batas_rentang("2021-12-15", "5 tahun lalu", "relative", RENTANG)
+    # "1 minggu lalu" dari Januari 2027 ≈ 2026-12-28: melintasi 31 Desember 2026
+    assert di_batas_rentang("2026-12-28", "1 minggu lalu", "relative", RENTANG)
+    # di tengah rentang, atau tanggal pasti, tidak ditandai
+    assert not di_batas_rentang("2024-06-01", "2 tahun lalu", "relative", RENTANG)
+    assert not di_batas_rentang("2021-01-02", "2 Jan 2021", "exact", RENTANG)
+
+
+def test_tanda_batas_tidak_mengeluarkan_ulasan(tmp_path: Path) -> None:
+    _tulis(tmp_path, "r01", [{"review_id": "x", "rating": 4, "teks": "Enak sekali", "tanggal": "2021-06-01",
+                              "tanggal_teks": "5 tahun lalu", "tanggal_presisi": "relative"}])
+    r = tandai(baca_jsonl(tmp_path), RENTANG)[0]
+    assert r["tanggal_di_batas"] and r["sah"]
