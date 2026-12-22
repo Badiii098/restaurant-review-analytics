@@ -286,3 +286,40 @@ def test_skor_per_restoran_memakai_rumus_dan_rentang_yang_sama() -> None:
             assert p.priority == pytest.approx(0.4 * p.volume + 0.4 * p.severity + 0.2 * p.diversity,
                                                abs=1e-6)
         assert keputusan.priorities[0].volume == 1.0   # min-max di dalam restoran
+
+
+def test_hanya_klausa_bernada_keluhan_yang_menjadi_frasa(extractor: ComplaintPhraseExtractor) -> None:
+    """Proposal subbab 2.7: tanpa klausa keluhan, aspek tidak memiliki frasa (tanpa jaring pengaman)."""
+    docs = {"suasana": [(f"R{i}", ["suasana nyaman", "tempatnya adem"]) for i in range(5)]}
+    assert extractor.extract_all(docs)["suasana"] == []
+    assert extractor.candidate_count("suasana") == 0
+
+
+def test_aturan_rekomendasi_dibaca_dari_berkas() -> None:
+    """Proposal subbab 2.7: aturan rekomendasi disimpan sebagai berkas aturan yang dapat dibaca."""
+    from rra.decision.rules import BERKAS_ATURAN, FALLBACK, RULES, muat_aturan
+
+    assert BERKAS_ATURAN.name == "aturan_rekomendasi.yaml" and BERKAS_ATURAN.exists()
+    assert muat_aturan() == (RULES, FALLBACK)
+    assert set(RULES) == set(FALLBACK) == {"makanan", "pelayanan", "harga", "suasana", "fasilitas"}
+
+
+def test_keluaran_modul_keputusan_divalidasi_terhadap_kontrak() -> None:
+    """Proposal subbab 2.8: kontrak divalidasi pada keluaran modul keputusan."""
+    from dataclasses import replace
+
+    from rra.contracts import ASPECTS, AspectPriority
+    from rra.decision.module import DecisionOutput, validasi_keluaran
+    from rra.models.base import ContractViolation
+
+    bobot = {"volume": 0.4, "severity": 0.4, "diversity": 0.2}
+    sah = [AspectPriority(aspect=a, label=a, rank=i, priority=0.5, volume=0.5, severity=0.5,
+                          diversity=0.5, n_negative=1, n_total=2) for i, a in enumerate(ASPECTS, 1)]
+    validasi_keluaran(DecisionOutput(priorities=sah, weights=bobot))
+    with pytest.raises(ContractViolation):
+        validasi_keluaran(DecisionOutput(priorities=sah[:4], weights=bobot))
+    with pytest.raises(ContractViolation):
+        validasi_keluaran(DecisionOutput(priorities=[replace(sah[0], priority=1.5), *sah[1:]],
+                                         weights=bobot))
+    with pytest.raises(ContractViolation):
+        validasi_keluaran(DecisionOutput(priorities=sah, weights={"volume": 1.0}))

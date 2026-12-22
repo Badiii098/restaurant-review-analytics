@@ -22,6 +22,7 @@ from rra.decision.phrases import ComplaintPhraseExtractor
 from rra.decision.priority import AspectStat, PriorityEngine
 from rra.decision.rules import recommend_action
 from rra.decision.severity import severity_map
+from rra.models.base import ContractViolation
 
 
 @dataclass(slots=True)
@@ -40,6 +41,38 @@ class DecisionOutput:
     def audit_lines(self) -> list[str]:
         """Keterangan terbaca manusia untuk setiap peringkat prioritas."""
         return [item.explain(self.weights) for item in self.priorities]
+
+
+def validasi_keluaran(keluaran: DecisionOutput, *, top_k: int = 5) -> None:
+    """Periksa keluaran modul keputusan terhadap kontraknya (proposal subbab 2.8).
+
+    Kontrak divalidasi pada tiga batas utama: keluaran komponen model
+    (:meth:`AspectSentimentModel.validate`), keluaran modul keputusan (fungsi
+    ini), dan respons API hasil prioritas (skema Pydantic). Pelanggaran
+    dilempar sebagai :class:`ContractViolation` agar tidak ada peringkat keliru
+    yang tersimpan diam-diam.
+    """
+    prioritas = list(keluaran.priorities)
+    if sorted(p.aspect for p in prioritas) != sorted(ASPECTS):
+        raise ContractViolation("Peringkat prioritas harus memuat tepat lima aspek layanan.")
+    if sorted(p.rank for p in prioritas) != list(range(1, len(ASPECTS) + 1)):
+        raise ContractViolation("Peringkat prioritas harus bernomor 1 sampai 5 tanpa seri.")
+    for p in prioritas:
+        for nama in ("priority", "volume", "severity", "diversity"):
+            nilai = getattr(p, nama)
+            if not 0.0 <= float(nilai) <= 1.0:
+                raise ContractViolation(f"{nama} aspek {p.aspect} = {nilai} di luar rentang [0, 1].")
+        if p.n_negative < 0 or p.n_total < p.n_negative:
+            raise ContractViolation(f"Jumlah ulasan aspek {p.aspect} tidak konsisten.")
+    if set(keluaran.weights) != {"volume", "severity", "diversity"} or \
+            abs(sum(keluaran.weights.values()) - 1.0) > 1e-6:
+        raise ContractViolation("Bobot prioritas harus volume, keparahan, keragaman berjumlah 1.")
+    for aspek, daftar in keluaran.phrases.items():
+        if aspek not in ASPECTS or len(daftar) > top_k:
+            raise ContractViolation(f"Frasa keluhan aspek {aspek} menyalahi kontrak (maks {top_k}).")
+    for r in keluaran.recommendations:
+        if r.aspect not in ASPECTS or not r.phrase or not r.action:
+            raise ContractViolation("Setiap rekomendasi wajib memuat aspek, frasa pemicu, dan tindakan.")
 
 
 class DecisionModule:
@@ -142,7 +175,7 @@ class DecisionModule:
                     )
                 )
 
-        return DecisionOutput(
+        keluaran = DecisionOutput(
             priorities=priorities,
             phrases={k: v for k, v in phrases.items() if v},
             recommendations=recommendations,
@@ -153,3 +186,5 @@ class DecisionModule:
             n_negative_reviews=sum(1 for prediction in predictions
                                    if any(i.sentiment == "negatif" for i in prediction.items)),
         )
+        validasi_keluaran(keluaran, top_k=self.extractor.top_k)
+        return keluaran

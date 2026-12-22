@@ -24,25 +24,12 @@ pengguna dapat menelusuri asal sebuah peringkat.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from typing import Mapping, Sequence
 
-from rra.contracts import ASPECT_LABELS, AspectPriority
+from rra.contracts import ASPECT_LABELS, AspectPriority, AspectStat
 
-
-@dataclass(slots=True)
-class AspectStat:
-    """Bahan mentah penghitungan prioritas untuk satu aspek."""
-
-    aspect: str
-    n_total: int = 0
-    n_negative: int = 0
-    severities: list[float] = field(default_factory=list)
-    n_phrases: int = 0
-
-    @property
-    def mean_severity(self) -> float:
-        return round(sum(self.severities) / len(self.severities), 6) if self.severities else 0.0
+__all__ = ["AspectStat", "PriorityEngine", "minmax_normalize"]
 
 
 def minmax_normalize(values: Mapping[str, float]) -> dict[str, float]:
@@ -113,6 +100,7 @@ class PriorityEngine:
                     diversity=diversity,
                     n_negative=stat.n_negative,
                     n_total=stat.n_total,
+                    n_phrases=stat.n_phrases,
                 )
             )
 

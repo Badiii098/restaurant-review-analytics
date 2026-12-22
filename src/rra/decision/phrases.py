@@ -188,31 +188,15 @@ class ComplaintPhraseExtractor:
     ) -> list[tuple[str, list[str]]]:
         """Pilih klausa yang menyumbang frasa keluhan untuk satu aspek.
 
-        Penyaringan dilakukan bertingkat dan **berlaku untuk keseluruhan
-        aspek**, bukan per ulasan:
-
-        1. klausa yang memuat kata penanda aspek **dan** bernada keluhan;
-        2. bila aspek itu tidak menghasilkan satu pun klausa keluhan,
-           seluruh klausa yang memuat kata penanda aspek;
-        3. bila masih kosong, seluruh klausa ulasan.
-
-        Tingkat 2 dan 3 adalah jaring pengaman agar sebuah aspek tidak
-        menghasilkan daftar kosong hanya karena leksikon tidak mengenali
-        satu pun katanya. Berbeda dari penyaringan per ulasan, jaring
-        pengaman ini tidak dapat dipakai untuk menyelundupkan kembali
-        klausa pujian ke dalam daftar keluhan.
+        Proposal subbab 2.7: frasa keluhan dominan adalah n-gram pada klausa
+        **bernada keluhan** di setiap aspek. Karena itu hanya klausa yang
+        memuat kata penanda aspek **dan** dinilai bernada keluhan oleh
+        leksikon (subbab 2.4) yang dipakai; tidak ada jaring pengaman yang
+        memakai klausa lain. Aspek tanpa klausa keluhan tidak memiliki frasa
+        (keragaman bernilai nol).
         """
-        complaint = [(rid, self._filter(aspect, clauses, complaint_only=True))
-                     for rid, clauses in docs]
-        if any(selected for _, selected in complaint):
-            return complaint
-
-        matched = [(rid, self._filter(aspect, clauses, complaint_only=False))
-                   for rid, clauses in docs]
-        if any(selected for _, selected in matched):
-            return matched
-
-        return [(rid, list(clauses)) for rid, clauses in docs]
+        return [(rid, self._filter(aspect, clauses, complaint_only=True))
+                for rid, clauses in docs]
 
     @staticmethod
     def _clause_matches(clause: str, keywords: Sequence[str]) -> bool:
