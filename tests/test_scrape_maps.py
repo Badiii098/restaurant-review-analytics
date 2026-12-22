@@ -330,6 +330,23 @@ def test_halaman_pilih_akun_dikenali_dan_menghentikan_restoran(browser, situs) -
     assert hasil["status"] == "perlu_login" and hasil["data"] == []
 
 
+def test_tautan_akun_google_bukan_hasil_tempat(browser, situs) -> None:
+    """Saat sudah login, tombol akun berisi continue=.../maps/place/...; itu bukan hasil tempat."""
+    halaman, dasar = situs
+    halaman["/maps/place/x"] = (
+        '<html><body><h1>Pempek Megaria</h1><div role="tab">Ulasan</div>'
+        '<a href="https://accounts.google.com/SignOutOptions?continue='
+        'https://www.google.com/maps/place/Pempek+Megaria">Akun</a></body></html>')
+    sm = _modul()
+    page = browser.new_page()
+    page.goto(dasar + "/maps/place/x")
+    status = page.evaluate(sm.JS_STATUS_HALAMAN)
+    url = page.evaluate(sm.JS_URL_HASIL_PERTAMA)
+    page.close()
+    assert status["hasil"] == 0 and status["tab"] == 1
+    assert url is None
+
+
 def test_resolve_berhenti_di_halaman_akun_dan_menyimpan_catatan(browser, situs, tmp_path: Path) -> None:
     import csv
 

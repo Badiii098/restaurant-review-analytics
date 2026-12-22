@@ -113,7 +113,7 @@ JS_STATUS_HALAMAN = """
 () => ({
   h1: ([...document.querySelectorAll('h1')][0]?.innerText || '').trim().slice(0, 40),
   tab: document.querySelectorAll('[role="tab"]').length,
-  hasil: document.querySelectorAll('a[href*="/maps/place/"]').length,
+  hasil: document.querySelectorAll('a[href*="/maps/place/"]:not([href*="accounts.google."])').length,
   tombol_ulasan: [...document.querySelectorAll('button')]
       .some(e => /^ulasan untuk|^ulasan/i.test((e.getAttribute('aria-label') || '').trim())),
 })
@@ -121,14 +121,14 @@ JS_STATUS_HALAMAN = """
 
 JS_URL_HASIL_PERTAMA = """
 () => {
-  const a = document.querySelector('a[href*="/maps/place/"]');
+  const a = document.querySelector('a[href*="/maps/place/"]:not([href*="accounts.google."])');
   return a ? a.href : null;
 }
 """
 
 JS_KLIK_HASIL_PERTAMA = """
 () => {
-  const a = document.querySelector('a[href*="/maps/place/"]');
+  const a = document.querySelector('a[href*="/maps/place/"]:not([href*="accounts.google."])');
   if (!a) return false;
   a.click();
   return true;
@@ -488,7 +488,7 @@ def sudah_login(ctx, page=None) -> bool:
 def tab_ulasan(page) -> bool:
     """Aktifkan tab Ulasan; tunggu elemennya muncul, lalu coba tombol 'Ulasan untuk ...'."""
     try:
-        page.wait_for_selector('[role="tab"], a[href*="/maps/place/"]', timeout=15000)
+        page.wait_for_selector('[role="tab"], a[href*="/maps/place/"]:not([href*="accounts.google."])', timeout=15000)
     except PWTimeout:
         pass
     for _ in range(4):
