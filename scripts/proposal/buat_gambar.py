@@ -84,7 +84,7 @@ def g31(t: Path) -> None:
         "h": (0, 5, "Pembangunan Prototipe\ndan Pemodelan NLP", "sub"),
         "i": (1, 6, "Evaluasi Prototipe\n(Macro-F1, kebutuhan)", "sub"),
         "j": (2, 7, "Pengujian\nPerangkat Lunak", "sub"),
-        "k": (0, 8, "Validasi Pakar\n(ρ Spearman, Wilcoxon)", "proses"),
+        "k": (0, 8, "Validasi Pakar\n(W Kendall, ρ, uji tanda)", "proses"),
         "l": (1, 9, "Analisis Hasil dan\nPenarikan Kesimpulan", "proses"), "z": (2, 10, "Selesai", "ujung"),
     }
     pos = {k: (c * DX, -r * DY) for k, (c, r, _, _) in simpul.items()}
@@ -180,7 +180,7 @@ def g35(t: Path) -> None:
     r [label="Keragaman\\njumlah frasa keluhan unik\\n(min–max)"];
     p [label="Prioritas = 0,4·Volume + 0,4·Keparahan + 0,2·Keragaman\\nditampilkan × 100 (skala 0–100)", fillcolor="#E8EFEB"];
     o [label="Peringkat aspek per restoran\\n+ komponen tersimpan untuk audit"];
-    s [label="Uji sensitivitas\\nbobot ±10%"]; x [label="Uji kesesuaian pakar\\n(ρ Spearman, Wilcoxon)"];
+    s [label="Uji sensitivitas\\nbobot ±10%"]; x [label="Uji kesesuaian pakar\\n(ρ Spearman, uji tanda)"];
     v -> p; k -> p; r -> p; p -> o; o -> s; o -> x; }}''', t)
 
 
