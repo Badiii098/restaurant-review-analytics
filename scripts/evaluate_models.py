@@ -6,7 +6,7 @@ rincian per lipatan yang menjadi bahan pengujian Hipotesis 1.
 
 Contoh::
 
-    python scripts/evaluate_models.py --folds 10
+    python scripts/evaluate_models.py --folds 5
 """
 
 from __future__ import annotations

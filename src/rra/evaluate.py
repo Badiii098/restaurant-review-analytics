@@ -156,6 +156,12 @@ def sentiment_metrics(
 # Validasi silang
 # --------------------------------------------------------------------------- #
 
+def ulasan_campuran(label_sentimen: Mapping[str, str]) -> bool:
+    """Ulasan campuran: minimal dua aspek berlabel dengan polaritas berbeda (subbab 3.1.5)."""
+    polaritas = [s for s in label_sentimen.values() if s in SENTIMENTS]
+    return len(polaritas) >= 2 and len(set(polaritas)) >= 2
+
+
 def cross_validate(
     build_fn: Callable[[], Any],
     texts: Sequence[str],
@@ -194,6 +200,11 @@ def cross_validate(
     else:
         splits = KFold(n_splits=folds, shuffle=True, random_state=int(seed)).split(texts)
     per_fold: list[dict[str, Any]] = []
+    # Ulasan campuran (proposal subbab 3.1.5): label acuan dan prediksi dari
+    # masukan per klausa dan masukan seluruh ulasan, digabung lintas lipatan.
+    campuran_acuan: list[Mapping[str, str]] = []
+    campuran_klausa: list[Any] = []
+    campuran_ulasan: list[Any] = []
 
     for fold_index, (train_index, test_index) in enumerate(splits, start=1):
         model = build_fn()
@@ -215,6 +226,22 @@ def cross_validate(
         sentiment_scores = sentiment_metrics(
             [sentiment_labels[i] for i in test_index], predictions
         )
+        indeks_campuran = [posisi for posisi, i in enumerate(test_index)
+                           if ulasan_campuran(sentiment_labels[i])]
+        if clauses is not None and indeks_campuran:
+            # Pembanding: model yang sama, sentimen dibaca dari seluruh ulasan.
+            pembanding = build_fn()
+            pembanding.fit(
+                [texts[i] for i in train_index],
+                [aspect_labels[i] for i in train_index],
+                [sentiment_labels[i] for i in train_index],
+                clauses=None,
+            )
+            prediksi_ulasan = pembanding.predict([texts[test_index[p]] for p in indeks_campuran],
+                                                 clauses=None)
+            campuran_acuan.extend(sentiment_labels[test_index[p]] for p in indeks_campuran)
+            campuran_klausa.extend(predictions[p] for p in indeks_campuran)
+            campuran_ulasan.extend(prediksi_ulasan)
         per_fold.append(
             {
                 "fold": fold_index,
@@ -228,11 +255,21 @@ def cross_validate(
             }
         )
 
+    campuran = {
+        "definisi": "ulasan berlabel yang memuat minimal dua aspek dengan polaritas berbeda",
+        "n_ulasan": len(campuran_acuan),
+        "macro_f1_masukan_klausa": (sentiment_metrics(campuran_acuan, campuran_klausa)["macro_f1"]
+                                    if campuran_acuan else None),
+        "macro_f1_masukan_seluruh_ulasan": (
+            sentiment_metrics(campuran_acuan, campuran_ulasan)["macro_f1"] if campuran_acuan else None),
+    }
+
     return {
         "folds": folds,
         "seed": seed,
         "n_samples": n_samples,
         "per_fold": per_fold,
+        "ulasan_campuran": campuran,
         "macro_f1_aspect": [round(float(f["aspect"]["macro_f1"]), 6) for f in per_fold],
         "macro_f1_sentiment": [round(float(f["sentiment"]["macro_f1"]), 6) for f in per_fold],
         "summary": {
@@ -240,6 +277,7 @@ def cross_validate(
             "aspect_macro_f1_std": round(float(np.std([f["aspect"]["macro_f1"] for f in per_fold], ddof=1)), 6),
             "sentiment_macro_f1_mean": round(float(np.mean([f["sentiment"]["macro_f1"] for f in per_fold])), 6),
             "sentiment_macro_f1_std": round(float(np.std([f["sentiment"]["macro_f1"] for f in per_fold], ddof=1)), 6),
+            "ulasan_campuran": campuran,
         },
     }
 

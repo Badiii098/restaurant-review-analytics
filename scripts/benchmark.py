@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from rra.config import Config  # noqa: E402
+from rra.kinerja import CARA_PEMBERSIHAN, bersihkan_cache  # noqa: E402
 from rra.pipeline import Pipeline  # noqa: E402
 
 
@@ -43,6 +44,7 @@ def main() -> int:
     print(f"Mengukur {args.repeat} pengulangan dengan komponen "
           f"'{cfg.get('model.name')}'…")
     for attempt in range(1, args.repeat + 1):
+        bersihkan_cache()          # proposal Tabel 3.4: cache dibersihkan antar-ulangan
         started = time.perf_counter()
         output = Pipeline(cfg).run()
         wall = time.perf_counter() - started
@@ -60,6 +62,7 @@ def main() -> int:
         "komponen_model": str(cfg.get("model.name")),
         "n_ulasan": n_reviews,
         "n_pengulangan": args.repeat,
+        "cache_dibersihkan": CARA_PEMBERSIHAN,
         "total_detik_rata_rata": round(statistics.mean(wall_values), 4),
         "total_detik_simpangan": round(
             statistics.stdev(wall_values) if len(wall_values) > 1 else 0.0, 4),

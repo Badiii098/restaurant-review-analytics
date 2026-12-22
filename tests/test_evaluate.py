@@ -144,3 +144,34 @@ def test_default_lima_lipatan(small_labels, config) -> None:
     assert report["folds"] == 5
     assert int(config.get("evaluation.folds")) == 5
     assert int(config.get("model.cv_folds")) == 5
+
+
+def test_ulasan_campuran_dibandingkan_klausa_vs_seluruh_ulasan() -> None:
+    """Proposal 3.1.5: Macro-F1 sentimen ulasan campuran, masukan klausa vs seluruh ulasan."""
+    from rra.evaluate import ulasan_campuran
+
+    assert ulasan_campuran({"makanan": "positif", "fasilitas": "negatif"})
+    assert not ulasan_campuran({"makanan": "positif", "harga": "positif"})
+    assert not ulasan_campuran({"makanan": "negatif"})
+
+    pola = [
+        (["makanan enak", "parkir susah"], ["makanan", "fasilitas"], {"makanan": "positif", "fasilitas": "negatif"}),
+        (["makanan hambar", "parkir luas"], ["makanan", "fasilitas"], {"makanan": "negatif", "fasilitas": "positif"}),
+        (["makanan enak"], ["makanan"], {"makanan": "positif"}),
+        (["makanan hambar"], ["makanan"], {"makanan": "negatif"}),
+        (["parkir susah"], ["fasilitas"], {"fasilitas": "negatif"}),
+        (["parkir luas"], ["fasilitas"], {"fasilitas": "positif"}),
+    ]
+    data = pola * 6
+    klausa = [k for k, _, _ in data]
+    texts = [" ".join(k) for k in klausa]
+    aspects = [a for _, a, _ in data]
+    sentiments = [s for _, _, s in data]
+    report = cross_validate(lambda: get_model_class("svm")(), texts, aspects, sentiments,
+                            folds=3, seed=7, clauses=klausa)
+    campuran = report["summary"]["ulasan_campuran"]
+    assert campuran["n_ulasan"] == 12
+    assert campuran["macro_f1_masukan_klausa"] is not None
+    assert campuran["macro_f1_masukan_seluruh_ulasan"] is not None
+    # Masukan per klausa memisahkan "makanan enak" dari "parkir susah".
+    assert campuran["macro_f1_masukan_klausa"] >= campuran["macro_f1_masukan_seluruh_ulasan"]
