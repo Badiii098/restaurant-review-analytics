@@ -3,7 +3,7 @@
 Dokumen ini menjelaskan **rencana sampel** dan **cara mengambil data** ulasan publik
 Google Maps untuk penelitian ABSA pada restoran. Skripnya:
 `scripts/scraping/scrape_maps.py` (akuisisi), `scripts/scraping/siapkan_ulasan.py`
-(penandaan, rekap, Tabel 3.1) dan `scripts/pilih_restoran.py` (tahap 2 purposive).
+(penandaan, rekap, Tabel 3.1) dan `scripts/pilih_restoran.py` (pemeriksaan kriteria sampel).
 
 ---
 
@@ -13,7 +13,7 @@ Google Maps untuk penelitian ABSA pada restoran. Skripnya:
 |---|---|
 | Populasi | Ulasan publik berbahasa Indonesia pada restoran di Jabodetabek, terbit 2021–2026 |
 | Kerangka sampel | 25 restoran kandidat berulasan banyak dengan kategori masakan beragam (`config/restaurants.csv`) |
-| Teknik | **Purposive dua tahap**: dari 25 restoran kandidat, **18 restoran** lolos syarat awal; dari 18 itu dipilih **8 restoran** sampel (urut jumlah ulasan 2021–2026, maks. 2 per kategori, target = min(tersedia, 625)); sampel dikunci ke Tabel 3.1 proposal, lihat 1.1. Tujuh kandidat dikeluarkan pada tahap 1 (`aktif=0`): r06, r11, r14, r16, r18, r24, r20 |
+| Teknik | **Purposive dua tahap** (proposal 3.1.3): 25 restoran kandidat ditelusuri, lalu ditetapkan **8 restoran** sampel yang (1) masih aktif dan terverifikasi di Google Maps, (2) memiliki minimal 300 ulasan di Google Maps, termasuk tanpa teks, dan (3) satu restoran per kategori masakan. Jumlah ulasan tidak dipakai untuk mengurutkan. Periksa dengan `scripts/pilih_restoran.py` |
 | Target per restoran | **min(Tersedia, 625)**, persamaan (3.1); bila tersedia > 625 dipakai 625 ulasan sah **terbaru** |
 | Urutan pengambilan | Urutkan **Terbaru** (*Newest*) agar periode 2021–2026 tercakup, bukan "Paling relevan" |
 | Aturan berhenti | Sampai ulasan sebelum 2021 muncul atau daftar habis; batas pengaman 3.000 kartu (lihat bagian 4) |
@@ -31,6 +31,14 @@ tetap terwakili; bobot kelas SVM `balanced`.
 
 ### 1.1 Sampel dikunci ke Tabel 3.1 proposal final (keputusan 22 Des 2026)
 
+**Perubahan kriteria (25 Des 2026).** Rencana semula mengurutkan 18 kandidat menurut jumlah
+ulasan berteks, maksimal dua per kategori. Aturan itu tidak dipakai lagi: setelah pengambilan
+ulang, urutannya menghasilkan r08 dan r22, bukan r02 dan r07, dan sebagian kandidat tidak
+terverifikasi di Google Maps. Delapan restoran dipertahankan karena semuanya aktif, memiliki
+703–3.731 ulasan di Google Maps, dan berbeda kategori. Kolom `ulasan_maps` mencatat jumlah
+ulasan di Google Maps saat pengambilan; `aktif=1` berarti tempatnya terverifikasi dan ulasannya
+sudah diambil (10 restoran).
+
 Sampel delapan restoran **tidak dipilih ulang** secara otomatis; kolom `sampel=1` pada
 `config/restaurants.csv` ditetapkan sama dengan Tabel 3.1 proposal: r01, r02, r04, r07,
 r09, r13, r17, r25.
@@ -44,8 +52,8 @@ tersimpan. Ketiganya diganti restoran yang memenuhi syarat awal yang sama (aktif
 r25 → Martabak Kubang Hayuda, Jl. Dr. Saharjo (Jakarta Selatan, Martabak). Kandidat r25
 pertama, Martabak Bandung Raya (Jl. RS Fatmawati), hanya menghasilkan 76 ulasan sah
 2021–2026 sehingga diganti; datanya diarsipkan di `data/raw/maps/_arsip_r25_martabak_bandung_raya_20261222/`. Tabel 3.1,
-Gambar 3.2–3.3, dan angka total ulasan di naskah direvisi mengikuti hasil scraping ulang. Karena itu **jangan jalankan `scripts/pilih_restoran.py --tulis`** (juga
-skrip lokal `tahap2_sampel.py`): keduanya menimpa kolom `sampel` dengan urutan otomatis.
+Gambar 3.2–3.3, dan angka total ulasan di naskah direvisi mengikuti hasil scraping ulang. Jangan jalankan skrip lokal
+`tahap1_ubah.py` dan `tahap2_sampel.py`: keduanya menimpa `config/restaurants.csv`.
 
 - Data mentah Oktober 2026 (2.992 ulasan, data pendahuluan tahap pertama) tidak tersimpan
   lagi dan tidak dapat direproduksi persis karena isi Google Maps berubah. Sesuai proposal
@@ -62,9 +70,10 @@ skrip lokal `tahap2_sampel.py`): keduanya menimpa kolom `sampel` dengan urutan o
 ## 2. Kriteria inklusi dan eksklusi
 
 **Inklusi**
-1. Ulasan publik (dapat dibaca tanpa login), teks berbahasa Indonesia.
+1. Ulasan yang tampil publik, teks berbahasa Indonesia.
 2. Tanggal ulasan jatuh pada 1 Januari 2021 – 31 Desember 2026.
-3. Membahas minimal satu dari lima aspek layanan (dinilai saat anotasi). Ulasan pendek
+3. Syarat membahas minimal satu aspek **tidak** diterapkan pada tahap ini; ulasan tanpa
+   aspek dicatat saat anotasi dan klasifikasi (proposal 3.1.3). Ulasan pendek
    seperti "enak banget" tetap sah; tidak ada batas panjang minimum.
 
 **Eksklusi (ditandai, tidak dihapus)**
@@ -124,8 +133,7 @@ Lalu periksa **setiap** baris dengan mata (nama + alamat), termasuk baris OK:
 - **Restoran tidak ada** (tutup, pindah, atau nama di daftar bukan tempat nyata): ubah
   `aktif=0`.
 - Commit `config/restaurants.csv`. Perubahan nama cabang dan `aktif=0` adalah keputusan
-  **Tahap 1 purposive** dan dilaporkan (jumlah kandidat yang lolos syarat awal bisa
-  berubah dari 18).
+  **Tahap 1 purposive** dan dilaporkan.
 
 ### 4.2 Pengambilan ulasan
 
@@ -168,8 +176,7 @@ tidak digabung.
 
 Status `tidak_terurut` berarti urutan "Terbaru" gagal dipilih, sehingga aturan
 tahun tidak sah. Ulangi restoran itu. `siapkan_ulasan.py` mencetak semua kandidat
-yang perlu diulang, dan `pilih_restoran.py --tulis` menolak menetapkan sampel sampai
-semua kandidat aktif berstatus `ok` atau `batas_pengaman`.
+yang perlu diulang.
 
 ```bash
 # 0) sekali saja: dependensi + browser Chromium untuk Playwright
@@ -185,7 +192,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 # 2) uji kecil: selector, teks utuh, ulasan tanpa teks ikut tersimpan
 .venv/bin/python scripts/scraping/scrape_maps.py --only r01 --maks-kartu 200
 
-# 3) pengambilan penuh 18 kandidat aktif, dicicil 3–4 restoran per kali
+# 3) pengambilan penuh restoran aktif, dicicil 3–4 restoran per kali
 .venv/bin/python scripts/scraping/scrape_maps.py --only r01,r02,r03,r04
 
 # 3b) alternatif: menumpang Brave yang sudah login lewat port debug
@@ -213,12 +220,11 @@ Waktu perkiraan: 10–30 menit per restoran, tergantung jumlah ulasan sejak 2021
 ## 6. Menyambung ke pipeline ABSA
 
 ```bash
-# rekap 18 kandidat: tanda, tersedia, alasan berhenti
+# rekap restoran aktif: tanda, tersedia, alasan berhenti
 .venv/bin/python scripts/scraping/siapkan_ulasan.py
 
-# tahap 2 purposive: lihat dulu, lalu tetapkan 8 sampel (ditolak bila ada kandidat belum di-scrape)
+# periksa kriteria 8 restoran sampel (hanya membaca)
 .venv/bin/python scripts/pilih_restoran.py
-.venv/bin/python scripts/pilih_restoran.py --tulis
 
 # Tabel 3.1 + data/raw/reviews.csv (625 ulasan sah terbaru per restoran)
 .venv/bin/python scripts/scraping/siapkan_ulasan.py
@@ -228,7 +234,9 @@ Setelah itu lanjutkan alur README bagian 5.1: anotasi (docs/ANOTASI.md), `evalua
 
 ## 7. Etika, kepatuhan, dan batasan
 
-1. Hanya ulasan **publik**; tidak menembus login, tidak mengambil data profil/foto.
+1. Hanya ulasan yang tampil **publik**. Peramban masuk memakai akun peneliti agar daftar
+   ulasan publik terbuka seluruhnya; risikonya dinyatakan pada proposal 3.1.3. Data profil dan
+   foto tidak diambil.
 2. Jeda acak antar-gulir dan antar-restoran; tanpa paralelisasi agresif.
 3. Untuk publikasi, lampirkan **contoh** ulasan (bukan seluruh korpus) dan simpan korpus
    secara lokal.

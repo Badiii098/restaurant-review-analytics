@@ -7,7 +7,8 @@ perbaikan ("silahkan perbaiki").
 
 **Yang tidak berubah:** judul, rumusan masalah, tujuan, metode, rumus prioritas, hipotesis,
 KNF, arsitektur, delapan restoran, sebaran kota (Jakarta Pusat 4, Jakarta Selatan 2,
-Jakarta Utara 1, Bekasi 1), kategori, 18 dari 25 kandidat, batas 625, dan 500 label.
+Jakarta Utara 1, Bekasi 1), kategori, batas 625, dan 500 label. Kriteria pemilihan sampel
+berubah pada 25 Desember 2026, lihat bagian 10.
 
 **Sumber angka:** `data/raw/reviews.csv` dan `reports/tabel_3_1.md` (keluaran
 `scripts/scraping/siapkan_ulasan.py`). Gambar pengganti ada di `docs/proposal/gambar/`
@@ -120,10 +121,24 @@ Bab IV; …
 
 ---
 
+## 10. Tambahan 25 Desember 2026
+
+Bagian 1–9 dan tambahan ini sudah diterapkan pada `1.PROPOSAL/DRAF/[DRAF] Proposal - Abdi Arya
+Pratama .docx`. Bila teks di atas berbeda dengan naskah, naskah yang berlaku.
+
+- **Kriteria sampel** (§1.3 butir 1, §2.3, §3.1.3, Tabel 3.7): dari 25 kandidat yang ditelusuri
+  ditetapkan 8 restoran yang masih aktif dan terverifikasi, memiliki minimal 300 ulasan di Google
+  Maps, dan satu restoran per kategori. "18 kandidat" dan pengurutan menurut jumlah ulasan dihapus,
+  dan alasan perubahannya ditulis di §3.1.3.
+- **Data Oktober** (§3.1.3): dinyatakan tidak dipakai karena berkas mentah dan tautannya tidak
+  tersimpan.
+- **Tanggal pengambilan** (§3.1.3, sumber Tabel 3.1): 8–22 Desember 2026, bukan 22 Desember saja.
+- **Jadwal** (§3.4, Tabel 3.8): pengumpulan data tahap kedua ditandai selesai pada Desember 2026.
+
+---
+
 ## Tidak perlu diubah
 
-- Tabel 3.8 Jadwal penelitian: pengumpulan data tahap pertama memang dilaksanakan Oktober
-  2026, dan tahap kedua Desember 2026–Januari 2027 tetap sesuai rencana.
 - Gambar 3.1: kotak Validasi Pakar sudah menulis "W Kendall, ρ, uji tanda".
 - Daftar Gambar dan Daftar Tabel: judul gambar dan tabel tidak berubah, jadi nomor halamannya
   tetap.

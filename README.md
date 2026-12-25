@@ -118,7 +118,7 @@ Kebutuhan, Desain, Iterasi, Hasil, Pengujian, Validasi Pakar, Kesimpulan.
 Bukti tiap halaman dibuat dengan:
 
 ```bash
-python scripts/pilih_restoran.py --tulis                   # sampel 8 restoran (butuh data/raw/maps)
+python scripts/pilih_restoran.py                           # periksa kriteria 8 restoran sampel
 python -m rra.cli evaluate --iterasi 1 --catatan "awal"     # catatan iterasi prototipe
 python -m rra.cli benchmark --repeat 5                       # KNF-01
 python -m rra.cli sensitivity --out reports/sensitivitas.json
@@ -165,8 +165,8 @@ prototipe dengan Macro-F1 validasi silang lima lipatan.
 ```bash
 # 1. tandai ulasan (tanpa teks, simbol saja, duplikat, luar 2021–2026, terjemahan) + rekap kandidat
 python scripts/scraping/siapkan_ulasan.py
-# 2. sampel 8 restoran sudah dikunci ke Tabel 3.1 proposal (docs/AKUISISI_DATA.md 1.1);
-#    JANGAN jalankan scripts/pilih_restoran.py --tulis karena menimpa kolom sampel
+# 2. sampel 8 restoran ditetapkan sesuai Tabel 3.1 proposal (docs/AKUISISI_DATA.md 1.1); periksa kriterianya
+python scripts/pilih_restoran.py
 # 3. tulis data/raw/reviews.csv (625 ulasan sah terbaru per restoran) dan reports/tabel_3_1.md
 python scripts/scraping/siapkan_ulasan.py
 # 4. anotasi (docs/ANOTASI.md): berkas kerja, pilot sebaran kelas, κ, lalu gabungkan
@@ -184,7 +184,7 @@ python -m rra.cli serve
 
 ### 5.2 Mengambil data langsung dari Google Maps
 
-Bila data belum ada, ambil dulu ulasan 18 kandidat aktif dengan **Playwright** (Chromium,
+Bila data belum ada, ambil dulu ulasan restoran aktif dengan **Playwright** (Chromium,
 atau Brave lewat `--cdp`):
 
 ```bash
@@ -223,7 +223,7 @@ restaurant-review-analytics/
 │   ├── default.yaml              konfigurasi dasar (semua jalur & parameter)
 │   ├── model_svm.yaml            parameter SVM + TF-IDF
 │   ├── kebutuhan.yaml            katalog FR/KNF dan kasus uji (satu sumber)
-│   └── restaurants.csv           kandidat restoran; kolom sampel diisi pilih_restoran.py
+│   └── restaurants.csv           kandidat restoran; kolom sampel ditetapkan peneliti
 ├── data/
 │   ├── raw/                      data mentah
 │   ├── reference/                data berlabel acuan

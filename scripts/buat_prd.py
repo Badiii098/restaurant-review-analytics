@@ -359,8 +359,8 @@ def isi(img: dict[str, Path]) -> list:
     add(P("8.1 Sumber, sampel, dan anotasi", "h2"))
     add(tabel(["Topik", "Keputusan"], [
         ["Sumber", "Ulasan publik Google Maps, diambil dengan Playwright (jeda acak, tanpa paralel); nama penulis tidak dimuat"],
-        ["Kandidat", "25 restoran awal → 18 aktif (lolos syarat awal) di config/restaurants.csv"],
-        ["Sampel", "8 restoran purposive: urut jumlah ulasan 2021–2026, maks. 2 per kategori, isi ulang bila kurang dari 8; deterministik (scripts/pilih_restoran.py)"],
+        ["Kandidat", "25 restoran ditelusuri, dicatat di config/restaurants.csv"],
+        ["Sampel", "8 restoran purposive: aktif dan terverifikasi di Google Maps, minimal 300 ulasan, satu per kategori; diperiksa scripts/pilih_restoran.py"],
         ["Target ulasan", "Per restoran = min(tersedia, 625); restoran di bawah batas tetap dianalisis, kekurangan dilaporkan"],
         ["Anotasi", "500 ulasan acak berstrata proporsional per restoran; dua anotator melabeli seluruhnya secara terpisah; κ Cohen tingkat aspek dan sentimen; label berbeda diselesaikan lewat diskusi"],
         ["Skema masukan", "review_id, text, rating (opsional), date, restaurant"],
@@ -448,7 +448,7 @@ def isi(img: dict[str, Path]) -> list:
         ["python -m rra.cli evaluate --folds 10 --iterasi N --catatan \"…\"", "Validasi silang; catat iterasi prototipe"],
         ["python -m rra.cli benchmark --repeat 5", "KNF-01 (waktu proses, simpangan baku)"],
         ["python -m rra.cli sensitivity --out reports/sensitivitas.json", "Uji sensitivitas bobot ±10%"],
-        ["python scripts/pilih_restoran.py --tulis", "Tetapkan 8 restoran sampel"],
+        ["python scripts/pilih_restoran.py", "Periksa kriteria 8 restoran sampel"],
         ["python scripts/compute_kappa.py --first … --second … --out reports/kappa.json", "κ Cohen aspek dan sentimen"],
         ["python scripts/uji_pakar.py --pakar data/reference/urutan_pakar.csv", "ρ Spearman, uji tanda, Kendall W, pembanding volume, kesesuaian peringkat 1"],
         ["python -m rra.cli serve [--port 8000]", "API + aplikasi web"],
@@ -517,7 +517,7 @@ def isi(img: dict[str, Path]) -> list:
         ["Keputusan H1–H3 otomatis", "Selesai", "H1, H2 terhitung pada data contoh; H3 menunggu data pakar"],
         ["CI web + Python", "Selesai", "Hijau pada PR #1"],
         ["Naskah Bab I–III dan ekspor Markdown", "Selesai", "docs/proposal/*.md; .docx perlu templat FIK"],
-        ["Pemilihan 8 restoran, target ulasan", "Menunggu data", "scripts/pilih_restoran.py --tulis"],
+        ["Pemilihan 8 restoran, target ulasan", "Selesai", "config/restaurants.csv, diperiksa scripts/pilih_restoran.py"],
         ["Anotasi 500 ulasan + κ", "Menunggu data", "make_annotation_template, compute_kappa"],
         ["Urutan dua pakar → ρ, uji tanda", "Menunggu data", "urutan_pakar.csv, uji_pakar.py"],
         ["Iterasi 2 prototipe", "Menunggu data", "Setelah perbaikan nyata pada data asli"],
@@ -540,7 +540,7 @@ def isi(img: dict[str, Path]) -> list:
     add(P("15. Rencana Lanjutan dan Pertanyaan Terbuka", "h1"))
     add(P("15.1 Urutan pekerjaan yang disarankan", "h2"))
     add(tabel(["#", "Pekerjaan", "Keluaran", "Prasyarat"], [
-        ["1", "Letakkan data scraping di data/raw/maps lalu jalankan pilih_restoran --tulis", "8 restoran, target, Tabel 3.1, Gambar 3.6–3.7", "Data mentah"],
+        ["1", "Letakkan data scraping di data/raw/maps lalu periksa sampel dengan pilih_restoran", "8 restoran, target, Tabel 3.1, Gambar 3.6–3.7", "Data mentah"],
         ["2", "Anotasi 500 ulasan oleh dua anotator; hitung κ", "reports/kappa.json; halaman Anotasi terisi", "#1; panduan ANOTASI.md"],
         ["3", "Latih ulang dengan data berlabel; evaluate --iterasi 1", "Macro-F1 iterasi 1", "#2"],
         ["4", "Perbaikan nyata (praproses/leksikon/ambang) lalu evaluate --iterasi 2", "Selisih Macro-F1 yang jujur", "#3"],
