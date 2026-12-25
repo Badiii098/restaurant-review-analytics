@@ -63,9 +63,18 @@ export interface Pengujian extends Belum {
   per_tingkat: Record<string, Record<string, number>>;
   benchmark: { summary: Record<string, number>; perulangan: Record<string, number>[] } | null;
 }
+export interface UjiMedian { n: number; s: number; median: number | null; p: number | null; tolak_h0: boolean }
 export interface Pakar extends Belum {
   rho_per_restoran?: Record<string, number | null>;
-  uji_median?: { n: number; median: number | null; statistik: number | null; p: number | null; tolak_h0: boolean };
+  rho_per_pakar?: Record<string, { praktisi: number | null; akademisi: number | null }>;
+  rho_volume_per_restoran?: Record<string, number | null>;
+  w_per_restoran?: Record<string, number | null>;
+  restoran_bertanda?: string[];
+  uji_median?: UjiMedian;
+  /** Analisis sensitivitas: uji utama diulang tanpa restoran bertanda (W < 0,70). */
+  uji_median_tanpa_bertanda?: UjiMedian;
+  uji_pembanding?: { n: number; s: number; median_selisih: number | null; p: number | null; tolak_h0: boolean };
+  restoran_dilewati?: { restoran: string; alasan: string }[];
   kesesuaian_peringkat_1?: number; peringkat_sistem?: Record<string, string[]>;
 }
 export interface Hipotesis extends Belum {
@@ -77,9 +86,9 @@ export interface Hipotesis extends Belum {
 export interface DaftarHipotesis extends Belum { hipotesis: Hipotesis[] }
 export interface RestoranPrioritas {
   id: string; kode: string | null; nama: string; kota: string; kategori: string;
-  n_ulasan: number; prioritas: Prioritas[];
+  n_ulasan: number; prioritas: Prioritas[]; frasa: Frasa[]; rekomendasi: Rekomendasi[];
 }
-/** Peringkat aspek per restoran. `sumber_label` mencatat asal label yang melatih model. */
+/** Hasil per restoran. `sumber_label` mencatat asal label yang melatih model. */
 export interface PrioritasRestoran extends Belum {
   run: { run_id: number; created_at: string; model_name: string; n_reviews: number;
          weights: Record<string, number> } | null;

@@ -185,6 +185,16 @@ def iterasi(cfg: Config) -> dict:
     return {"status": SELESAI, "iterasi": daftar, "selisih": selisih}
 
 
+def _urai_contoh(baris: list[dict]) -> list[dict]:
+    """Ubah kolom JSON ``example_review_ids`` pada baris frasa menjadi daftar."""
+    for row in baris:
+        try:
+            row["example_review_ids"] = json.loads(row.get("example_review_ids") or "[]")
+        except (TypeError, ValueError):
+            row["example_review_ids"] = []
+    return baris
+
+
 def hasil(cfg: Config, run_id: int | None = None) -> dict | None:
     """``None`` bila ``run_id`` diminta tetapi tidak ada (API menjawab 404)."""
     gudang = _gudang(cfg)
@@ -194,12 +204,7 @@ def hasil(cfg: Config, run_id: int | None = None) -> dict | None:
             return None
         return _belum("python -m rra.cli run", prioritas=[], frasa=[], rekomendasi=[])
     nomor = run["run_id"]
-    frasa = gudang.load_phrases(nomor)
-    for row in frasa:
-        try:
-            row["example_review_ids"] = json.loads(row.get("example_review_ids") or "[]")
-        except (TypeError, ValueError):
-            row["example_review_ids"] = []
+    frasa = _urai_contoh(gudang.load_phrases(nomor))
     return {"status": SELESAI,
             "run": {k: run[k] for k in ("run_id", "created_at", "model_name", "n_reviews",
                                         "weights", "timings")},
@@ -216,7 +221,7 @@ def analisis(cfg: Config) -> int:
 
 
 def simpan(cfg: Config, pipeline: Any, keluaran: Any) -> int:
-    """Simpan hasil gabungan, prediksi, dan peringkat per restoran; kembalikan nomornya."""
+    """Simpan hasil gabungan, prediksi, dan hasil per restoran; kembalikan nomornya."""
     from rra.decision.per_restoran import keputusan_per_restoran  # noqa: PLC0415
     from rra.decision.severity import severity_map  # noqa: PLC0415
 
@@ -291,7 +296,7 @@ def _id_restoran(kode: str | None, nama: str) -> str:
 
 
 def prioritas_restoran(cfg: Config, id_restoran: str | None = None) -> dict | None:
-    """Peringkat aspek per restoran dari hasil terakhir yang tersimpan.
+    """Peringkat, frasa keluhan, dan rekomendasi per restoran dari hasil terakhir.
 
     Selalu menyertakan asal label dan peringatan, agar angka yang bukan dari
     label final atau dari data contoh tidak terbaca sebagai hasil Bab IV.
@@ -324,8 +329,13 @@ def prioritas_restoran(cfg: Config, id_restoran: str | None = None) -> dict | No
             kode = info.get("kode") or None
             per[nama] = {"id": _id_restoran(kode, nama), "kode": kode, "nama": nama,
                          "kota": info.get("kota", ""), "kategori": info.get("kategori", ""),
-                         "n_ulasan": int(row["n_reviews"]), "prioritas": []}
+                         "n_ulasan": int(row["n_reviews"]), "prioritas": [],
+                         "frasa": [], "rekomendasi": []}
         per[nama]["prioritas"].append(row)
+    for row in _urai_contoh(gudang.load_phrases(run["run_id"], per_restoran=True)):
+        per[row["restaurant"]]["frasa"].append(row)
+    for row in gudang.load_recommendations(run["run_id"], per_restoran=True):
+        per[row["restaurant"]]["rekomendasi"].append(row)
     restoran = sorted(per.values(), key=lambda r: (r["kode"] or "~", r["nama"]))
     if id_restoran is not None:
         restoran = [r for r in restoran if r["id"] == id_restoran]

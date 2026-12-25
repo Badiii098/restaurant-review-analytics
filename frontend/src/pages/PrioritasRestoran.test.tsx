@@ -16,9 +16,11 @@ const data: PrioritasRestoran = {
   peringatan: ["Ulasan adalah data contoh sintetis, bukan ulasan Google Maps."],
   restoran: [
     { id: "r01", kode: "r01", nama: "Sate A", kota: "Jakarta Pusat", kategori: "Sate", n_ulasan: 625,
-      prioritas: urutan([["pelayanan", 0.81], ["makanan", 0.5], ["harga", 0.4], ["suasana", 0.3], ["fasilitas", 0.1]]) },
+      prioritas: urutan([["pelayanan", 0.81], ["makanan", 0.5], ["harga", 0.4], ["suasana", 0.3], ["fasilitas", 0.1]]),
+      frasa: [{ aspect: "pelayanan", rank: 1, phrase: "menunggu lama", frequency: 7, tfidf_weight: 1, score: 1, example_review_ids: ["u1"] }],
+      rekomendasi: [{ aspect: "pelayanan", phrase: "menunggu lama", action: "Tambah petugas pada jam ramai.", evidence: "" }] },
     { id: "r02", kode: "r02", nama: "Bakmi B", kota: "Bogor", kategori: "Mie", n_ulasan: 575,
-      prioritas: urutan([["harga", 0.72], ["fasilitas", 0.6], ["makanan", 0.4], ["pelayanan", 0.2], ["suasana", 0.1]]) },
+      prioritas: urutan([["harga", 0.72], ["fasilitas", 0.6], ["makanan", 0.4], ["pelayanan", 0.2], ["suasana", 0.1]]), frasa: [], rekomendasi: [] },
   ],
 };
 
@@ -42,4 +44,13 @@ test("memilih restoran mengganti tabel peringkat", () => {
 test("tanpa peringatan tidak ada spanduk", () => {
   render(<IsiPrioritasRestoran d={{ ...data, data_contoh: false, peringatan: [] }} />);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("frasa dan tindakan mengikuti restoran yang dipilih", () => {
+  render(<IsiPrioritasRestoran d={data} />);
+  expect(screen.getByText("menunggu lama (7)")).toBeInTheDocument();
+  expect(screen.getByText("Tambah petugas pada jam ramai.")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Restoran"), { target: { value: "r02" } });
+  expect(screen.queryByText("menunggu lama (7)")).toBeNull();
+  expect(screen.getByText(/Belum ada frasa keluhan/)).toBeInTheDocument();
 });

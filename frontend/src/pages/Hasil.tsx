@@ -39,7 +39,18 @@ function kelompok(frasa: Frasa[]): [string, Frasa[]][] {
 }
 
 /** Dua tindakan teratas per aspek; sisanya dapat dibuka. */
-function TabelRekomendasi({ daftar }: { daftar: Rekomendasi[] }) {
+export function TabelFrasa({ frasa }: { frasa: Frasa[] }) {
+  return (
+    <div className="tabel-wrap"><table><thead><tr><th>Aspek</th><th>Frasa teratas</th></tr></thead><tbody>
+      {kelompok(frasa).map(([aspek, daftar]) => (
+        <tr key={aspek}><td style={{ textTransform: "capitalize" }}>{aspek}</td>
+          <td>{daftar.slice(0, 3).map((f) => `${f.phrase} (${angka(f.frequency)})`).join(" · ")}</td></tr>
+      ))}
+    </tbody></table></div>
+  );
+}
+
+export function TabelRekomendasi({ daftar }: { daftar: Rekomendasi[] }) {
   const [semua, setSemua] = useState(false);
   const hitung = new Map<string, number>();
   const tampil = semua ? daftar : daftar.filter((r) => {
@@ -71,7 +82,7 @@ export function HasilPage() {
     <>
       <Kepala no={6} judul="Hasil & prioritas perbaikan">
         Skor prioritas = 0,4·Volume + 0,4·Keparahan + 0,2·Keragaman, ditampilkan pada skala 0–100. Setiap komponen tersimpan sebagai bahan audit.{" "}
-        <Link to="/hasil/restoran">Lihat peringkat per restoran</Link>
+        <Link to="/hasil/restoran">Lihat hasil per restoran</Link>
       </Kepala>
       <Muat q={q}>{(d) => d.status !== "selesai" || !d.run ? <BelumTersedia langkah={d.langkah} /> : (
         <>
@@ -92,13 +103,8 @@ export function HasilPage() {
             </div>
           </Kartu>
           <div className="grid grid-2 mt">
-            <Kartu judul="Frasa keluhan dominan" sub="Frekuensi kemunculan per aspek; dapat ditelusuri ke ulasan contoh.">
-              <div className="tabel-wrap"><table><thead><tr><th>Aspek</th><th>Frasa teratas</th></tr></thead><tbody>
-                {kelompok(d.frasa).map(([aspek, daftar]) => (
-                  <tr key={aspek}><td style={{ textTransform: "capitalize" }}>{aspek}</td>
-                    <td>{daftar.slice(0, 3).map((f) => `${f.phrase} (${angka(f.frequency)})`).join(" · ")}</td></tr>
-                ))}
-              </tbody></table></div>
+            <Kartu judul="Frasa keluhan dominan" sub="Gabungan seluruh restoran. Frekuensi kemunculan per aspek; dapat ditelusuri ke ulasan contoh.">
+              <TabelFrasa frasa={d.frasa} />
             </Kartu>
             <Kartu judul="Tindakan yang disarankan" sub="Dari tabel aturan DINESERV, bukan keluaran model.">
               <TabelRekomendasi daftar={d.rekomendasi} />

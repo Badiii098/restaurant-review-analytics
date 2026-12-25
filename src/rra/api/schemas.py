@@ -53,10 +53,12 @@ class RestoranPrioritas(BaseModel):
     kategori: str = ""
     n_ulasan: int
     prioritas: list[AspectPriority] = []
+    frasa: list[Frasa] = []
+    rekomendasi: list[Rekomendasi] = []
 
 
 class PrioritasRestoran(BaseModel):
-    """Peringkat aspek per restoran; ``sumber_label`` mencatat asal label yang melatih model."""
+    """Hasil per restoran; ``sumber_label`` mencatat asal label yang melatih model."""
 
     status: str
     langkah: str | None = None
