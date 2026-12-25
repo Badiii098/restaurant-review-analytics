@@ -152,6 +152,50 @@ def sentiment_metrics(
     }
 
 
+def _per_kelas(acuan: Sequence[str], tebakan: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """Presisi, recall, F1, dan jumlah acuan setiap kelas sentimen (persamaan 2.9)."""
+    p, r, f1, n = precision_recall_fscore_support(
+        list(acuan), list(tebakan), labels=list(SENTIMENTS), average=None, zero_division=0)
+    return {kelas: {"precision": round(float(p[i]), 6), "recall": round(float(r[i]), 6),
+                    "f1": round(float(f1[i]), 6), "support": int(n[i])}
+            for i, kelas in enumerate(SENTIMENTS)}
+
+
+def rincian_sentimen(acuan: Sequence[Mapping[str, str]], prediksi: Sequence[Any]) -> dict[str, Any]:
+    """F1 per kelas sentimen dari gabungan seluruh lipatan (subbab 2.13 dan 3.1.4).
+
+    Sentimen hanya dapat dinilai pada aspek yang berhasil dideteksi. Karena itu
+    jumlah pasangan (ulasan, aspek) acuan dan yang dinilai dilaporkan bersama F1,
+    sehingga aspek yang terlewat tidak tersembunyi.
+    """
+    pasangan: list[tuple[str, str, str]] = []
+    n_acuan = 0
+    for label, hasil in zip(acuan, prediksi, strict=True):
+        tebakan = {item.aspect: item.sentiment for item in hasil.items}
+        for aspek, sentimen in label.items():
+            if sentimen not in SENTIMENTS:
+                continue
+            n_acuan += 1
+            if aspek in tebakan:
+                pasangan.append((aspek, sentimen, tebakan[aspek]))
+    per_aspek = {aspek: _per_kelas([s for a, s, _ in pasangan if a == aspek],
+                                   [t for a, _, t in pasangan if a == aspek])
+                 for aspek in ASPECTS if any(a == aspek for a, _, _ in pasangan)}
+    return {
+        "sentimen_per_kelas": (_per_kelas([s for _, s, _ in pasangan], [t for _, _, t in pasangan])
+                               if pasangan else {}),
+        "sentimen_per_aspek_kelas": per_aspek,
+        "pasangan_sentimen": {"acuan": n_acuan, "dinilai": len(pasangan),
+                              "aspek_tidak_terdeteksi": n_acuan - len(pasangan)},
+    }
+
+
+def sebaran_sentimen(label: Sequence[Mapping[str, str]]) -> dict[str, dict[str, int]]:
+    """Banyaknya contoh setiap kelas sentimen per aspek."""
+    return {aspek: {s: sum(1 for isi in label if isi.get(aspek) == s) for s in SENTIMENTS}
+            for aspek in ASPECTS}
+
+
 # --------------------------------------------------------------------------- #
 # Validasi silang
 # --------------------------------------------------------------------------- #
@@ -205,6 +249,10 @@ def cross_validate(
     campuran_acuan: list[Mapping[str, str]] = []
     campuran_klausa: list[Any] = []
     campuran_ulasan: list[Any] = []
+    semua_acuan: list[Mapping[str, str]] = []
+    semua_prediksi: list[Any] = []
+    # Aspek -> [prediksi tanpa klausa penanda, seluruh prediksi aspek itu] (subbab 2.6).
+    tanpa_klausa: dict[str, list[float]] = {}
 
     for fold_index, (train_index, test_index) in enumerate(splits, start=1):
         model = build_fn()
@@ -218,6 +266,15 @@ def cross_validate(
             [texts[i] for i in test_index],
             clauses=[clauses[i] for i in test_index] if clauses is not None else None,
         )
+
+        semua_acuan.extend(sentiment_labels[i] for i in test_index)
+        semua_prediksi.extend(predictions)
+        proporsi = dict(getattr(model, "proporsi_fallback", {}))
+        for aspek, nilai in proporsi.items():
+            n_aspek = sum(aspek in p.aspects for p in predictions)
+            jumlah = tanpa_klausa.setdefault(aspek, [0.0, 0.0])
+            jumlah[0] += nilai * n_aspek
+            jumlah[1] += n_aspek
 
         aspect_scores = multilabel_metrics(
             [aspect_labels[i] for i in test_index],
@@ -249,6 +306,9 @@ def cross_validate(
                 "n_test": len(test_index),
                 "sebaran_kelas": dict(Counter(
                     a for i in test_index for a in aspect_labels[i])),
+                "sebaran_sentimen": sebaran_sentimen([sentiment_labels[i] for i in test_index]),
+                "tanpa_aspek": sum(1 for i in test_index if not aspect_labels[i]),
+                "proporsi_tanpa_klausa_penanda": proporsi,
                 "sebaran_restoran": dict(Counter(groups[i] for i in test_index)) if groups else {},
                 "aspect": aspect_scores,
                 "sentiment": sentiment_scores,
@@ -278,6 +338,9 @@ def cross_validate(
             "sentiment_macro_f1_mean": round(float(np.mean([f["sentiment"]["macro_f1"] for f in per_fold])), 6),
             "sentiment_macro_f1_std": round(float(np.std([f["sentiment"]["macro_f1"] for f in per_fold], ddof=1)), 6),
             "ulasan_campuran": campuran,
+            **rincian_sentimen(semua_acuan, semua_prediksi),
+            "proporsi_tanpa_klausa_penanda": {
+                aspek: round(kosong / n, 4) for aspek, (kosong, n) in sorted(tanpa_klausa.items()) if n},
         },
     }
 

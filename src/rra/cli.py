@@ -207,6 +207,10 @@ def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
         print(f"  {aspect:<12}: {top}")
     print()
 
+    tanpa_aspek = sum(1 for p in output.predictions if not p.items)
+    print(f"Ulasan tanpa aspek     : {tanpa_aspek} dari {output.n_reviews}")
+    print()
+
     # Simpan ke basis data (hasil gabungan + peringkat per restoran)
     from rra.services.tahap import simpan  # noqa: PLC0415
 
@@ -313,6 +317,11 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
               f"± {summary['aspect_macro_f1_std']:.4f}")
         print(f"[{name}] F1-makro sentimen  : {summary['sentiment_macro_f1_mean']:.4f} "
               f"± {summary['sentiment_macro_f1_std']:.4f}")
+        for kelas, nilai in (summary.get("sentimen_per_kelas") or {}).items():
+            print(f"[{name}]   kelas {kelas:<8}: F1 {nilai['f1']:.4f} ({nilai['support']} contoh)")
+        pasangan = summary["pasangan_sentimen"]
+        print(f"[{name}] Sentimen dinilai pada {pasangan['dinilai']} dari {pasangan['acuan']} pasangan "
+              f"ulasan-aspek (sisanya aspek tidak terdeteksi)")
         campuran = summary.get("ulasan_campuran") or {}
         if campuran.get("n_ulasan"):
             print(f"[{name}] Ulasan campuran ({campuran['n_ulasan']}): F1-makro sentimen "

@@ -8,7 +8,7 @@
 kebutuhan:
   - {kode: FR-01, uraian: "Memuat dan memvalidasi berkas ulasan (review_id, teks, rating, tanggal, restoran)", kriteria: "Berkas tidak sah ditolak dengan pesan yang menuntun", kasus: [U-01, U-09, S-01]}
   - {kode: FR-02, uraian: "Membersihkan teks berbahasa Indonesia dan memecah klausa", kriteria: "Negasi tidak melintasi batas klausa; singkatan dipetakan", kasus: [U-02]}
-  - {kode: FR-03, uraian: "Mengklasifikasi aspek (multi-label) dan sentimen per aspek", kriteria: "Setiap ulasan memperoleh prediksi sesuai kontrak", kasus: [U-03, U-10, U-11, I-01]}
+  - {kode: FR-03, uraian: "Mengklasifikasi aspek (multi-label) dan sentimen per aspek", kriteria: "Setiap ulasan diproses sesuai kontrak; ulasan tanpa aspek dicatat", kasus: [U-03, U-10, U-11, I-01]}
   - {kode: FR-04, uraian: "Menghitung skor prioritas lima aspek dan menyimpan komponennya", kriteria: "100% baris prioritas memuat volume, keparahan, keragaman, bobot", kasus: [U-04, I-02]}
   - {kode: FR-05, uraian: "Mengekstraksi frasa keluhan dominan per aspek", kriteria: "Lima frasa teratas per aspek, dapat ditelusuri ke ulasan", kasus: [U-05]}
   - {kode: FR-06, uraian: "Menyusun rekomendasi tindakan dari frasa pemicu", kriteria: "Setiap rekomendasi memuat aspek, pemicu, tindakan", kasus: [U-06]}
@@ -41,4 +41,4 @@ kasus:
   - {kode: N-01, tingkat: nonfungsional, jenis: manual, kritis: false, nama: "Waktu proses 1.000 ulasan: rata-rata dan maksimum ≤ 60 detik (5 ulangan)", bukti: reports/benchmark.json}
   - {kode: N-02, tingkat: nonfungsional, jenis: manual, kritis: false, nama: "Seluruh uji lulus pada Python 3.11 dan 3.12", bukti: reports/manual/N-02.json}
   - {kode: N-03, tingkat: nonfungsional, jenis: manual, kritis: false, nama: "Cakupan baris per lapis ≥ 80% (pytest-cov)", bukti: reports/coverage.json}
-  - {kode: N-04, tingkat: nonfungsional, jenis: manual, kritis: false, nama: "Skor mutasi lapis praproses dan modul keputusan ≥ 70% (mutmut)", bukti: reports/mutation.txt}
+  - {kode: N-04, tingkat: nonfungsional, jenis: manual, kritis: false, nama: "Skor mutasi lapis praproses dan modul keputusan ≥ 70% (mutmut)", bukti: reports/mutation.json}
