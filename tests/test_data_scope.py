@@ -45,7 +45,7 @@ def test_sampel_sama_dengan_tabel_3_1_proposal() -> None:
     assert {row["kode"] for row in sampel} == SAMPEL_PROPOSAL
     assert kandidat >= SAMPEL_PROPOSAL
     assert all(0 < int(row["target_sampel"]) <= 625 for row in sampel)
-    assert sum(int(row["target_sampel"]) for row in sampel) == 3288
+    assert sum(int(row["target_sampel"]) for row in sampel) == 2970
 
 
 def test_shortfall_melaporkan_kekurangan_tanpa_galat() -> None:

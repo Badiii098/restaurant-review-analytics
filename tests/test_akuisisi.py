@@ -28,6 +28,7 @@ from rra.io_layer.akuisisi import (
     tabel_markdown,
     tandai,
 )
+from rra.io_layer.bahasa import balasan_pemilik, bukan_indonesia
 from rra.io_layer.loader import ReviewLoader
 
 pytestmark = pytest.mark.kasus("U-09")
@@ -54,17 +55,20 @@ def _contoh(folder: Path) -> None:
         {"review_id": "g", "rating": 4,
          "teks": "(Diterjemahkan oleh Google) Makanan enak (Asli) Good food", "tanggal": "2024-01-01"},
         {"review_id": "h", "rating": 2, "teks": "Antri lama", "tanggal": None},
+        {"review_id": "i", "rating": 5, "tanggal": "2024-01-01",
+         "teks": "Terima kasih atas reviewnya, Bapak/Ibu Fulan. Kami tunggu kedatangannya kembali."},
+        {"review_id": "j", "rating": 5, "teks": "Great food and nice place", "tanggal": "2024-01-01"},
     ])
 
 
 def test_setiap_jenis_ulasan_tak_sah_ditandai_bukan_dihapus(tmp_path: Path) -> None:
     _contoh(tmp_path)
     bertanda = {r["review_id"] + str(i): r for i, r in enumerate(tandai(baca_jsonl(tmp_path), RENTANG))}
-    assert len(bertanda) == 9
+    assert len(bertanda) == 11
     sah = sorted(r["review_id"] for r in bertanda.values() if r["sah"])
     assert sah == ["a", "f"]
     tanda = {k: [t for t in ("tanpa_teks", "hanya_simbol", "duplikat", "luar_rentang",
-                             "terjemahan_google") if r[t]] for k, r in bertanda.items()}
+                             "terjemahan_google", "balasan_pemilik", "bukan_indonesia") if r[t]] for k, r in bertanda.items()}
     assert tanda["b1"] == ["tanpa_teks"]
     assert tanda["c2"] == ["hanya_simbol"]
     assert tanda["a3"] == ["duplikat"]          # review_id sama
@@ -72,6 +76,34 @@ def test_setiap_jenis_ulasan_tak_sah_ditandai_bukan_dihapus(tmp_path: Path) -> N
     assert tanda["e5"] == ["luar_rentang"]
     assert tanda["g7"] == ["terjemahan_google"]
     assert tanda["h8"] == ["luar_rentang"]      # tanggal tak terbaca
+    assert tanda["i9"] == ["balasan_pemilik"]
+    assert tanda["j10"] == ["bukan_indonesia"]
+
+
+@pytest.mark.parametrize(("teks", "balasan"), [
+    ("Dear Bapak/Ibu Fulan Terima kasih atas ulasan yang telah diberikan.", True),
+    ("Dear Bapak/Ibu Fulan, Mohon maaf atas ketidaknyamanan yang dialami.", True),
+    ("Terima kasih atas reviewnya, Bapak/Ibu Fulan.", True),
+    ("Terima kasih mas Dzaky sudah ramah sekali kepada pelanggan", False),
+    ("Halo Sushi Lover, pramusajinya ramah kepada pelanggan, suasananya nyaman", False),
+    ("Bapak ibu saya suka makan di sini, terima kasih", False),
+])
+def test_balasan_pemilik_dibedakan_dari_ulasan(teks: str, balasan: bool) -> None:
+    assert balasan_pemilik(teks) is balasan
+
+
+@pytest.mark.parametrize(("teks", "asing"), [
+    ("Good food and nice place", True),
+    ("The best martabak in Jakarta", True),
+    ("美味しいです", True),
+    ("Recommended 👍", False),
+    ("top mantap is the best", False),                       # campur kode
+    ("Rasa biasa saja. Harga juga average. Maybe next time", False),
+    ("𝐌𝐚𝐤𝐚𝐧𝐚𝐧 𝐞𝐧𝐚𝐤", False),                          # huruf hias tetap bahasa Indonesia
+    ("pempek", False),
+])
+def test_bahasa_selain_indonesia_ditandai_campur_kode_diterima(teks: str, asing: bool) -> None:
+    assert bukan_indonesia(teks) is asing
 
 
 def test_ulasan_pendek_tetap_sah() -> None:
@@ -103,7 +135,7 @@ def test_restoran_di_bawah_batas_memakai_semua_dan_hanya_sampel(tmp_path: Path) 
     assert {r["kode"] for r in dipakai} == {"r02"} and len(dipakai) == 3
     ringkas = rekap([{"kode": "r01", "nama": "A"}, {"kode": "r02", "nama": "B"}],
                     bertanda, dipakai, 625, ["r02"])
-    assert (ringkas[0]["mentah"], ringkas[0]["tersedia"], ringkas[0]["dipakai"]) == (9, 2, 0)
+    assert (ringkas[0]["mentah"], ringkas[0]["tersedia"], ringkas[0]["dipakai"]) == (11, 2, 0)
     assert (ringkas[1]["tersedia"], ringkas[1]["target"], ringkas[1]["sampel"]) == (3, 3, True)
 
 
@@ -158,7 +190,7 @@ def test_skrip_dengan_sampel_menulis_kontrak_dan_tabel(tmp_path: Path) -> None:
     meta = json.loads((root / "data" / "reference" / "dataset_meta.json").read_text(encoding="utf-8"))
     assert meta["data_contoh"] is False
     audit = (root / "data" / "processed" / "scraping" / "ulasan_bertanda.csv").read_text(encoding="utf-8")
-    assert audit.count("\n") == 10 and "Budi" not in audit
+    assert audit.count("\n") == 12 and "Budi" not in audit
 
 
 def test_aturan_berhenti_butuh_ulasan_lama_beruntun() -> None:

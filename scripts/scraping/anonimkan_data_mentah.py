@@ -12,7 +12,9 @@ Guide. Skrip ini:
    berkas yang diproses dalam satu kali jalan (ID yang sama → kode yang sama),
    termasuk ``data/raw/reviews.csv``, ``data/processed/scraping/*.csv``, dan
    berkas kerja di ``data/reference`` (anotator, sampel pakar);
-3. tidak menyimpan pasangan ID Google ↔ kode acak di mana pun.
+3. mengosongkan teks yang ternyata balasan pemilik restoran: pelanggannya hanya memberi
+   bintang, dan balasan itu menyebut namanya;
+4. tidak menyimpan pasangan ID Google ↔ kode acak di mana pun.
 
 Kode yang sudah acak (awalan ``u`` + 16 heksadesimal) dibiarkan, sehingga skrip
 aman dijalankan ulang. Cadangkan data lebih dulu; skrip menimpa berkas di tempat.
@@ -30,6 +32,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
+
+from rra.io_layer.bahasa import balasan_pemilik  # noqa: E402
+
 KOLOM_DIBUANG = ("penulis", "local_guide", "respons_pemilik", "suka_teks")
 _KODE_ACAK = re.compile(r"^u[0-9a-f]{16}$")
 
@@ -63,6 +69,8 @@ def anonimkan_jsonl(berkas: Path, pemeta: Pemeta) -> int:
         for kolom in KOLOM_DIBUANG:
             b.pop(kolom, None)
         b["review_id"] = pemeta.kode(b.get("review_id"))
+        if balasan_pemilik(b.get("teks")):
+            b["teks"] = b["teks_normal"] = ""
     berkas.write_text("".join(json.dumps(b, ensure_ascii=False) + "\n" for b in baris),
                       encoding="utf-8")
     return len(baris)
@@ -77,6 +85,9 @@ def anonimkan_csv(berkas: Path, pemeta: Pemeta) -> int:
         return 0
     for b in baris:
         b["review_id"] = pemeta.kode(b.get("review_id"))
+        for kolom_teks in ("text", "teks"):
+            if balasan_pemilik(b.get(kolom_teks)):
+                b[kolom_teks] = ""
     with berkas.open("w", encoding="utf-8", newline="") as handle:
         penulis_csv = csv.DictWriter(handle, fieldnames=kolom, extrasaction="ignore")
         penulis_csv.writeheader()
@@ -89,6 +100,7 @@ def main() -> int:
     jsonl = sorted((ROOT / "data" / "raw" / "maps").rglob("*_hasil.jsonl"))
     csvs = [p for p in [ROOT / "data" / "raw" / "reviews.csv",
                         *sorted((ROOT / "data" / "processed" / "scraping").glob("*.csv")),
+                        *sorted((ROOT / "data" / "raw" / "maps").rglob("*.csv")),
                         *sorted((ROOT / "data" / "reference").glob("anotator_*.csv")),
                         ROOT / "data" / "reference" / "sampel_pakar.csv"] if p.exists()]
     if not jsonl:

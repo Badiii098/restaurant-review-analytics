@@ -267,9 +267,20 @@ JS_AMBIL_ULASAN = """
 () => {
   window.__rraUrut = window.__rraUrut || 0;
   const PENANDA = /^(diterjemahkan oleh google|translated by google)/i;
+  const PEMILIK = /^((respons|tanggapan|balasan) dari pemilik|response from the owner)/i;
   return (""" + _JS_KARTU_BARU + """).map(k => {
     const ratingEl = k.querySelector('span[role="img"][aria-label]');
-    const teksEl = k.querySelector('.wiI7pd') || k.querySelector('.MyEned span');
+    // Balasan pemilik memakai kelas teks yang sama dengan ulasan. Bila pelanggan tidak
+    // menulis teks, elemen pertama justru milik balasan, jadi blok balasan dilewati.
+    const balasan = [...k.querySelectorAll('.CDe7pd')];
+    for (const e of k.querySelectorAll('span, div')) {
+      if (e.children.length || !PEMILIK.test((e.textContent || '').trim())) continue;
+      let blok = e.parentElement;
+      while (blok && blok !== k && !blok.querySelector('.wiI7pd')) blok = blok.parentElement;
+      if (blok && blok !== k) balasan.push(blok);
+    }
+    const teksEl = [...k.querySelectorAll('.wiI7pd'), ...k.querySelectorAll('.MyEned span')]
+      .find(e => !balasan.some(b => b.contains(e)));
     const tgl = k.querySelector('span.rsqaWe');
     const terjemahan = [...k.querySelectorAll('span, div, button')]
       .some(e => e.children.length === 0 && PENANDA.test((e.textContent || '').trim()));

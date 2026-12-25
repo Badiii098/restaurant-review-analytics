@@ -51,6 +51,8 @@ def _kartu(n: int, n_baru: int) -> list[dict]:
             k["teks"], k["penuh"] = "Makanannya enak tapi…", "Makanannya enak tapi parkir sempit sekali"
         if i == 5:
             k["terjemahan"] = True
+        if i in (3, 4):                                      # 3 tanpa teks, 4 berteks
+            k["balasan"] = "Terima kasih atas reviewnya, Bapak/Ibu Fulan."
         kartu.append(k)
     return kartu
 
@@ -71,7 +73,9 @@ function muat() {
       <span class="rsqaWe">${k.tgl}</span>
       <div data-review-id="${k.id}"><span class="wiI7pd">${k.teks}</span></div>
       ${k.penuh ? '<button class="w8nwRe" aria-label="Lihat lainnya">Lainnya</button>' : ''}
-      ${k.terjemahan ? '<span>Diterjemahkan oleh Google</span>' : ''}`;
+      ${k.terjemahan ? '<span>Diterjemahkan oleh Google</span>' : ''}
+      ${k.balasan ? `<div><div><span>Tanggapan dari pemilik</span></div>
+        <div class="wiI7pd">${k.balasan}</div></div>` : ''}`;
     if (k.penuh) d.querySelector('button').onclick = (e) => {
       d.querySelector('.wiI7pd').innerText = k.penuh; e.target.setAttribute('aria-expanded', 'true');
     };
@@ -121,6 +125,9 @@ def test_berhenti_setelah_ulasan_sebelum_2021_dan_simpan_semua_kartu(browser) ->
     # proposal 3.1.3: hanya teks, rating, tanggal; tanpa nama penulis maupun ID Google
     assert all(set(d) == {"urut", "rating_label", "tanggal_teks", "teks", "terjemahan"} for d in data)
     assert not any("Penulis" in str(v) or "rv0" in str(v) for d in data for v in d.values())
+    # balasan pemilik (menyebut nama pelanggan) tidak pernah terbaca sebagai ulasan
+    assert not any("Fulan" in d["teks"] for d in data) and data[3]["teks"] == ""
+    assert data[4]["teks"] == "ulasan nomor 4"
     assert stat["tanggal_tertua"] < "2021-01-01" and stat["kartu"] == len(data)
 
 

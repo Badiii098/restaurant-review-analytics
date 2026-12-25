@@ -7,8 +7,8 @@ Keluaran: baris berbentuk :class:`rra.contracts.RawReview`
 Aturan mengikuti BAB III:
 
 * ulasan **ditandai, bukan dihapus** — tanpa teks, berisi simbol saja,
-  duplikat, di luar rentang tahun, atau terjemahan otomatis Google — agar
-  jumlah sebelum dan sesudah penyaringan dapat dilaporkan;
+  duplikat, di luar rentang tahun, terjemahan otomatis Google, balasan pemilik
+  restoran, atau bukan berbahasa Indonesia — agar jumlah sebelum dan sesudah penyaringan dapat dilaporkan;
 * ulasan pendek **tidak** dibuang: "enak banget" tetap ulasan yang sah;
 * ``Tersediaᵢ`` = jumlah ulasan sah dalam rentang tahun;
   ``Targetᵢ = min(Tersediaᵢ, 625)`` (persamaan 3.1) dan yang dipakai adalah
@@ -33,8 +33,11 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from rra.io_layer.bahasa import balasan_pemilik, bukan_indonesia
+
 #: Urutan tanda; ulasan sah bila tidak memiliki satu pun.
-TANDA = ("tanpa_teks", "hanya_simbol", "duplikat", "luar_rentang", "terjemahan_google")
+TANDA = ("tanpa_teks", "hanya_simbol", "duplikat", "luar_rentang", "terjemahan_google",
+         "balasan_pemilik", "bukan_indonesia")
 
 _PENANDA_TERJEMAHAN = re.compile(r"\((diterjemahkan oleh google|translated by google)\)", re.IGNORECASE)
 _HANYA_SIMBOL = re.compile(r"[\W\d_]+")
@@ -204,6 +207,8 @@ def tandai(baris: Sequence[Mapping[str, Any]], rentang: tuple[int, int]) -> list
         tahun = (r.get("date") or "")[:4]
         r["luar_rentang"] = not (tahun.isdigit() and awal <= int(tahun) <= akhir)
         r["terjemahan_google"] = bool(r.get("_terjemahan")) or bool(_PENANDA_TERJEMAHAN.search(teks))
+        r["balasan_pemilik"] = balasan_pemilik(teks)
+        r["bukan_indonesia"] = bukan_indonesia(teks)
         r["tanggal_di_batas"] = di_batas_rentang(r.get("date"), r.get("_tanggal_teks", ""),
                                                  r.get("_presisi", ""), rentang)
         r["sah"] = not any(r[t] for t in TANDA)
@@ -339,7 +344,7 @@ def tabel_markdown(baris: Sequence[Mapping[str, Any]], rentang: tuple[int, int],
     total = (f"| **Total** | {len(baris)} restoran | | | {'≥' if ada_bawah else ''}"
              f"{sum(r['tersedia'] for r in baris)} | {sum(r['target'] for r in baris)} |\n")
     catatan = (f"*Target = min(tersedia, {batas}); ulasan sah = berteks, bukan simbol saja, unik, "
-               f"tahun {awal}–{akhir}, bukan terjemahan otomatis. Pengambilan berurut \"Terbaru\" "
+               f"tahun {awal}–{akhir}, bukan terjemahan otomatis, bukan balasan pemilik, berbahasa Indonesia. Pengambilan berurut \"Terbaru\" "
                f"dan berhenti saat ulasan sebelum {awal} muncul atau ulasan habis.*\n")
     if ada_bawah:
         catatan += ("*≥ = pengambilan dihentikan batas pengaman jumlah ulasan atau daftar berhenti "
