@@ -13,7 +13,7 @@ Google Maps untuk penelitian ABSA pada restoran. Skripnya:
 |---|---|
 | Populasi | Ulasan publik berbahasa Indonesia pada restoran di Jabodetabek, terbit 2021–2026 |
 | Kerangka sampel | 25 restoran kandidat berulasan banyak dengan kategori masakan beragam (`config/restaurants.csv`) |
-| Teknik | **Purposive dua tahap** (proposal 3.1.3): 25 restoran kandidat ditelusuri, lalu ditetapkan **8 restoran** sampel yang (1) masih aktif dan terverifikasi di Google Maps, (2) memiliki minimal 300 ulasan di Google Maps, termasuk tanpa teks, dan (3) satu restoran per kategori masakan. Jumlah ulasan tidak dipakai untuk mengurutkan. Periksa dengan `scripts/pilih_restoran.py` |
+| Teknik | **Purposive dua tahap** (proposal 3.1.3): 25 restoran kandidat ditelusuri, lalu ditetapkan **8 restoran** sampel yang (1) masih aktif dan terverifikasi di Google Maps, (2) memiliki minimal 300 ulasan di Google Maps, termasuk tanpa teks, dan (3) satu restoran per kategori. Jumlah ulasan tidak dipakai untuk mengurutkan. Periksa dengan `scripts/pilih_restoran.py` |
 | Target per restoran | **min(Tersedia, 625)**, persamaan (3.1); bila tersedia > 625 dipakai 625 ulasan sah **terbaru** |
 | Urutan pengambilan | Urutkan **Terbaru** (*Newest*) agar periode 2021–2026 tercakup, bukan "Paling relevan" |
 | Aturan berhenti | Sampai ulasan sebelum 2021 muncul atau daftar habis; batas pengaman 3.000 kartu (lihat bagian 4) |
@@ -82,6 +82,18 @@ Gambar 3.2–3.3, dan angka total ulasan di naskah direvisi mengikuti hasil scra
 3. Duplikat (`review_id` sama, atau restoran + rating + tanggal + teks ternormalisasi sama) → `duplikat`.
 4. Ulasan di luar rentang tahun atau tanggal tak terbaca → `luar_rentang`.
 5. Terjemahan otomatis Google (bukan teks asli berbahasa Indonesia) → `terjemahan_google`.
+6. Balasan pemilik restoran yang terbaca sebagai ulasan → `balasan_pemilik`.
+7. Teks bukan bahasa Indonesia → `bukan_indonesia`; campur kode tetap sah. Aturannya terbuka di
+   `src/rra/io_layer/bahasa.py`.
+
+**Pembersihan 25 Des 2026.** Scraper versi lama mengambil balasan pemilik bila pelanggan hanya
+memberi bintang tanpa teks: 240 kartu pada r01 dan 72 pada r08. Balasan itu menyebut nama
+pelanggan, jadi teksnya dikosongkan pada data mentah (`anonimkan_data_mentah.py`) dan kartunya
+dihitung `tanpa_teks`. Scraper sudah diperbaiki. Bersama penyaringan bahasa, ulasan yang dipakai
+menjadi **2.970** (sebelumnya 3.288).
+
+**Batasan yang diketahui.** Data r13 hanya mencakup Desember 2024–Desember 2026 karena daftar
+ulasannya macet sebelum habis. Sebagian ulasan yang berakhir dengan "…" terpotong saat diambil.
 
 Ulasan yang dieksklusi **tetap tersimpan** di `data/processed/scraping/ulasan_bertanda.csv` agar jumlah sebelum dan
 sesudah penyaringan dapat dilaporkan di Bab IV (bukan dihapus diam-diam).
@@ -102,7 +114,7 @@ penanda tanggal** (ditambah penanda "Diterjemahkan oleh Google" untuk kriteria i
 Nama penulis, foto profil, tautan profil, ID ulasan Google, balasan pemilik, jumlah suka, dan
 penanda Local Guide tidak dibaca dan tidak disimpan. Data yang diambil sebelum aturan ini
 dibersihkan dengan `scripts/scraping/anonimkan_data_mentah.py` (22 Des 2026).
-| Tanda (`siapkan_ulasan.py`) | `tanpa_teks`, `hanya_simbol`, `duplikat`, `luar_rentang`, `terjemahan_google`, `sah`; `tanggal_di_batas` (perkiraan tanggal di batas rentang tahun, ditandai tanpa dikeluarkan) |
+| Tanda (`siapkan_ulasan.py`) | `tanpa_teks`, `hanya_simbol`, `duplikat`, `luar_rentang`, `terjemahan_google`, `balasan_pemilik`, `bukan_indonesia`, `sah`; `tanggal_di_batas` (perkiraan tanggal di batas rentang tahun, ditandai tanpa dikeluarkan) |
 
 **Catatan presisi tanggal.** Google Maps menampilkan tanggal relatif ("2 tahun lalu").
 Skrip menurunkan tanggal perkiraan dari hari pengambilan dan **menandainya** `relative`.

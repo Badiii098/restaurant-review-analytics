@@ -135,6 +135,19 @@ Pratama .docx`. Bila teks di atas berbeda dengan naskah, naskah yang berlaku.
 - **Tanggal pengambilan** (§3.1.3, sumber Tabel 3.1): 8–22 Desember 2026, bukan 22 Desember saja.
 - **Jadwal** (§3.4, Tabel 3.8): pengumpulan data tahap kedua ditandai selesai pada Desember 2026.
 
+### Tambahan kedua, 25 Desember 2026: pembersihan data
+
+Angka 3.288 pada bagian 1–9 **tidak berlaku lagi**. Setelah 240 balasan pemilik restoran dan ulasan
+berbahasa Inggris dikeluarkan, datanya menjadi:
+
+- **2.970 ulasan**; 69,6% bintang lima; 407 (13,7%) bintang satu atau dua.
+- r01 467, r02 187, r04 198, r07 220, r09 513, r13 625, r17 391, r25 369.
+- Jakarta Pusat 1.265, Jakarta Selatan 567, Jakarta Utara 513, Bekasi 625.
+
+Naskah juga diubah pada: penyaringan ulasan dan rentang waktu r13 (§3.1.3), nama di Google Maps
+(Tabel 3.1), porsi data berlabel (§3.1.3), empat keterbatasan (§3.1.7), dua hipotesis untuk RM 3
+(awal Bab 3, §3.2), dan status iterasi prototipe 1 (§3.4).
+
 ---
 
 ## Tidak perlu diubah
