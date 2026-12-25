@@ -48,5 +48,3 @@ python -m rra.cli serve                                            # http://127.
 | `frontend/src/pages/*` | Satu berkas per halaman/tahap |
 | `frontend/src/components/Grafik.tsx` | Grafik batang SVG (satu/dua seri, garis acuan, tooltip) |
 | `frontend/src/styles/tokens.css` | Token warna terang/gelap; satu-satunya tempat warna ditulis |
-
-Antarmuka Streamlit iterasi pertama diarsipkan di `scripts/arsip/streamlit/`.

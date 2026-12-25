@@ -1,7 +1,7 @@
 # =====================================================================
 #  Katalog kebutuhan (FR/KNF) dan kasus uji — satu-satunya sumber.
-#  Dibaca oleh: rra.requirements (API, keputusan H1/H2),
-#  tests/test_traceability.py, dan scripts/proposal/tabel.py (Tabel 3.2, 3.4).
+#  Dibaca oleh: rra.requirements (API, keputusan H1/H2) dan
+#  tests/test_traceability.py. Isinya sama dengan Tabel 3.2 dan 3.3 naskah.
 #  kritis: true  → dihitung sebagai "uji kritis" pada H2 (semua kasus FR).
 # =====================================================================
 
