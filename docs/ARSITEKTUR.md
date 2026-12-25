@@ -117,6 +117,10 @@ hanya membaca "makanannya enak". Bila tidak ada klausa yang cocok, seluruh ulasa
 dipakai, dan proporsinya dilaporkan pada `describe()["proporsi_fallback"]`
 (proposal subbab 2.6).
 
+Ulasan yang seluruh aspeknya di bawah ambang 0,5 dicatat sebagai **ulasan tanpa
+aspek** (`Prediction.items` kosong), tidak dipaksa memiliki aspek. Jumlahnya
+ditulis ke `reports/temuan_bab4.json`.
+
 Komponen dialamatkan lewat nama pada konfigurasi (`model.name: svm`), bukan
 lewat impor langsung di kode pemanggil. Parameter SVM disimpan di
 `config/model_svm.yaml`.
@@ -165,6 +169,16 @@ Pencocokan kata penanda aspek dilakukan **per kata**, bukan substring, dengan
 akhiran yang diizinkan terbatas (`-nya, -ku, -mu, -lah, -kah`). Alasannya
 konkret: pencocokan substring membuat kata `menu` cocok dengan `menunggu`,
 sehingga keluhan pelayanan masuk ke daftar aspek makanan.
+
+Daftar penanda ada di `preprocess/resources.py` dan mengikuti Lampiran 1 naskah:
+`ASPECT_KEYWORDS` (selalu satu aspek), `FRASA_PENANDA` (dibaca utuh, mis. "tempat
+parkir"), dan `KATA_BERGANTUNG` (aspeknya ditentukan benda di klausa yang sama,
+mis. "meja kotor" fasilitas, "ruangan kotor" suasana). Negasi yang menempel
+("kurang_ramah") tetap dikenali.
+
+Peringkat, frasa, dan rekomendasi dihitung dua kali dengan cara yang sama: untuk
+gabungan seluruh ulasan dan untuk setiap restoran (`decision/per_restoran.py`).
+Di basis data, kolom `restaurant` kosong berarti hasil gabungan.
 
 Penamaan yang dipakai adalah **"frasa keluhan dominan"**, bukan "akar
 masalah". Frekuensi menunjukkan sesuatu yang menonjol, bukan hubungan sebab

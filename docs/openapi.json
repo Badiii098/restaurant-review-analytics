@@ -435,6 +435,11 @@
           "n_total": {
             "type": "integer",
             "title": "N Total"
+          },
+          "n_phrases": {
+            "type": "integer",
+            "title": "N Phrases",
+            "default": 0
           }
         },
         "type": "object",
@@ -649,7 +654,7 @@
           "status"
         ],
         "title": "PrioritasRestoran",
-        "description": "Peringkat aspek per restoran; ``sumber_label`` menandai label pilot atau final."
+        "description": "Hasil per restoran; ``sumber_label`` mencatat asal label yang melatih model."
       },
       "Rekomendasi": {
         "properties": {
@@ -720,6 +725,22 @@
             },
             "type": "array",
             "title": "Prioritas",
+            "default": []
+          },
+          "frasa": {
+            "items": {
+              "$ref": "#/components/schemas/Frasa"
+            },
+            "type": "array",
+            "title": "Frasa",
+            "default": []
+          },
+          "rekomendasi": {
+            "items": {
+              "$ref": "#/components/schemas/Rekomendasi"
+            },
+            "type": "array",
+            "title": "Rekomendasi",
             "default": []
           }
         },

@@ -98,7 +98,8 @@ periksa dari atas, pakai yang pertama berlaku.
    Hasil latihan **tidak** dihitung sebagai bagian κ.
 
 4. Mengisi berkas: satu baris per aspek, kolom `aspect` dan `sentiment`
-   dihuruf kecil. Baris dengan `aspect` kosong diabaikan. Kolom `text` harus
+   dihuruf kecil. Ulasan yang
+   tidak membahas aspek mana pun dibiarkan kosong (dihitung "tidak dibahas"). Kolom `text` harus
    tetap apa adanya (jangan diubah).
 
 5. Hitung kesepakatan:
@@ -123,8 +124,12 @@ periksa dari atas, pakai yang pertama berlaku.
 7. Gabungkan menjadi data berlabel:
 
    ```bash
-   python scripts/merge_labels.py
+   python scripts/merge_labels.py --lengkap
    ```
+
+   Pakai `--lengkap` hanya setelah 500 ulasan selesai dilabeli: ulasan yang kosong
+   disimpan sebagai ulasan tanpa aspek, ikut dilatih, dan labelnya dipakai modul
+   keputusan. Tanpa opsi itu, ulasan kosong dianggap belum dilabeli dan dilewati.
 
 ## 6. Pelaporan nilai κ
 

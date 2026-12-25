@@ -148,6 +148,16 @@ Naskah juga diubah pada: penyaringan ulasan dan rentang waktu r13 (§3.1.3), nam
 (Tabel 3.1), porsi data berlabel (§3.1.3), empat keterbatasan (§3.1.7), dua hipotesis untuk RM 3
 (awal Bab 3, §3.2), dan status iterasi prototipe 1 (§3.4).
 
+### Tambahan ketiga, 25 Desember 2026: penyelarasan perilaku kode
+
+- **Ulasan tanpa aspek** (§2.6, §2.13, FR-03 pada Tabel 3.2): ulasan yang semua aspeknya di bawah
+  ambang 0,5 dicatat sebagai ulasan tanpa aspek.
+- **Kata penanda** (§2.6, Lampiran 1): Tabel L1.1 memuat contoh; daftar lengkap dan aturan kata
+  yang bergantung pada benda ada di `src/rra/preprocess/resources.py`.
+- **Frasa dan rekomendasi per restoran** (§2.7, §3.1.5, Gambar 3.8).
+- **F1 sentimen** (§2.13): dihitung pada aspek yang berhasil dideteksi, dilaporkan juga per kelas.
+- **Bukti N-04** (Tabel 3.4): `reports/mutation.json`.
+
 ---
 
 ## Tidak perlu diubah

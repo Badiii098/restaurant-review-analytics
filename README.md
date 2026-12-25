@@ -49,7 +49,7 @@ punya bukti yang dapat dijalankan. Penelitian memakai satu komponen model
 | **Pengujian rekayasa** unit, integrasi, sistem, peramban | `tests/`, `frontend/src/**/*.test.tsx`, `.github/workflows/ci.yml` |
 | **Iterasi prototipe 1–2** dengan Macro-F1 tercatat | `src/rra/iterations.py`, `python -m rra.cli evaluate --iterasi N` |
 | **Keputusan hipotesis H1–H3** dihitung dari bukti | `src/rra/analysis/hypotheses.py`, halaman Kesimpulan |
-| Kinerja **non-fungsional terukur** | `scripts/benchmark.py` → `reports/benchmark.json` |
+| Kinerja **non-fungsional terukur** | `python -m rra.cli benchmark` → `reports/benchmark.json` |
 
 Rincian argumentasi, gap penelitian, dan perbandingan dengan penelitian
 terdekat: [`docs/NOVELTY_DAN_GAP.md`](docs/NOVELTY_DAN_GAP.md).
@@ -151,7 +151,7 @@ python scripts/compute_kappa.py --first data/reference/anotator_1.csv \
     --second data/reference/anotator_2.csv --out reports/kappa.json
 
 # Gabungkan menjadi data berlabel
-python scripts/merge_labels.py
+python scripts/merge_labels.py --lengkap
 ```
 
 Panduan anotasi lengkap: [`docs/ANOTASI.md`](docs/ANOTASI.md).
@@ -174,7 +174,7 @@ python scripts/make_annotation_template.py
 python scripts/pilot_sebaran.py
 python scripts/compute_kappa.py --first data/reference/anotator_1.csv \
     --second data/reference/anotator_2.csv --out reports/kappa.json
-python scripts/merge_labels.py
+python scripts/merge_labels.py --lengkap
 # 5. Macro-F1 validasi silang lima lipatan (benih 42) dan analisis per restoran
 python -m rra.cli evaluate --iterasi 1 --catatan "prototipe iterasi 1"
 python -m rra.cli run
@@ -287,7 +287,7 @@ Hipotesis, kriteria kelulusan, dan kebutuhan non-fungsional:
 | Berkas | Sumber di repositori |
 |---|---|
 | Tabel kebutuhan fungsional | `src/rra/cli.py`, `src/rra/decision/module.py` |
-| Tabel kebutuhan non-fungsional | `scripts/benchmark.py`, `docs/PENGUJIAN.md` |
+| Tabel kebutuhan non-fungsional | `src/rra/cli.py` (benchmark), `docs/PENGUJIAN.md` |
 | Angka kinerja model (Bab IV) | `reports/evaluasi.json` |
 | Nilai Cohen's κ (Bab IV) | `reports/kappa.json` |
 | Gambar arsitektur berlapis | `docs/ARSITEKTUR.md` |
