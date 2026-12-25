@@ -14,6 +14,7 @@ from rra.services import tahap
 from rra.storage.repository import ResultRepository
 
 from conftest import make_project
+import contextlib
 import json
 import sqlite3
 import pandas as pd
@@ -126,7 +127,7 @@ def test_perintah_serve_terdaftar() -> None:
 
     root = Path(__file__).resolve().parents[1]
     hasil = subprocess.run([sys.executable, "-m", "rra.cli", "serve", "--help"],
-                           capture_output=True, text=True, env={"PYTHONPATH": str(root / "src"),
+                           capture_output=True, text=True, encoding="utf-8", env={"PYTHONPATH": str(root / "src"),
                                                                 "PATH": ""}, timeout=120)
     assert hasil.returncode == 0, hasil.stderr
     assert "--port" in hasil.stdout
@@ -314,7 +315,7 @@ def test_basis_data_lama_dipindahkan_tanpa_kehilangan_frasa(tmp_path: Path) -> N
     from rra.storage.repository import ResultRepository
 
     berkas = tmp_path / "lama.sqlite"
-    with sqlite3.connect(berkas) as kon:
+    with contextlib.closing(sqlite3.connect(berkas)) as kon, kon:
         kon.executescript("""
             CREATE TABLE runs (run_id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL,
               model_name TEXT NOT NULL, n_reviews INTEGER NOT NULL, weights_json TEXT NOT NULL,

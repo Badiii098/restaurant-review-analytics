@@ -62,7 +62,7 @@ def test_cli_evaluate_menulis_iterasi(tmp_path: Path) -> None:
                    capture_output=True, timeout=600)
     hasil = subprocess.run([*perintah, "evaluate", "--folds", "2", "--iterasi", "1",
                             "--catatan", "prototipe awal"],
-                           env=env, capture_output=True, text=True, timeout=900)
+                           env=env, capture_output=True, text=True, encoding="utf-8", timeout=900)
     assert hasil.returncode == 0, hasil.stderr
     isi = json.loads((tmp_path / "reports" / "iterasi" / "iterasi-1.json").read_text(encoding="utf-8"))
     assert isi["data_contoh"] is True
@@ -88,7 +88,7 @@ def test_alur_anotasi_proposal_dari_templat_sampai_label(tmp_path: Path) -> None
 
     def jalankan(*perintah: str) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, *perintah], env=env, capture_output=True,
-                              text=True, timeout=900)
+                              text=True, encoding="utf-8", timeout=900)
 
     hasil = jalankan(str(skrip / "make_annotation_template.py"), "--root", str(root))
     assert hasil.returncode == 0, hasil.stderr

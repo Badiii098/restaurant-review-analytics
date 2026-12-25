@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from rra.config import Config
+from rra.keluaran import pakai_utf8
 from rra.pipeline import PipelineError
 
 
@@ -572,6 +573,7 @@ _COMMANDS = {
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    pakai_utf8()
     args = _build_parser().parse_args(argv)
     try:
         cfg = _load_config(args)

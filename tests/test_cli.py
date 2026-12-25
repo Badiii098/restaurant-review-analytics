@@ -34,7 +34,7 @@ def run_cli(root: Path, *args: str) -> subprocess.CompletedProcess:
     env["PYTHONPATH"] = str(SRC)
     return subprocess.run(
         [sys.executable, "-m", "rra.cli", "--root", str(root), *args],
-        capture_output=True, text=True, env=env, timeout=900, check=False,
+        capture_output=True, text=True, encoding="utf-8", env=env, timeout=900, check=False,
     )
 
 
@@ -182,3 +182,18 @@ def test_skrip_benchmark_sama_format_dengan_cli(proyek_cfg) -> None:
     isi = json.loads((akar / "reports" / "benchmark.json").read_text(encoding="utf-8"))
     assert isi["summary"]["n_pengulangan"] == 2 and len(isi["perulangan"]) == 2
     assert isi["lingkungan"]["python"] and isi["lingkungan"]["pustaka"]["scikit-learn"]
+
+
+def test_skrip_berjalan_dengan_pengodean_windows(tmp_path: Path) -> None:
+    """Simbol "→" dan "κ" tidak menghentikan skrip ketika keluarannya dialihkan di Windows."""
+    import os
+
+    berkas = tmp_path / "a.csv"
+    berkas.write_text("review_id,text,aspect,sentiment\nu1,enak,makanan,positif\n", encoding="utf-8")
+    akar = Path(__file__).resolve().parents[1]
+    hasil = subprocess.run(
+        [sys.executable, str(akar / "scripts" / "compute_kappa.py"), "--first", str(berkas),
+         "--second", str(berkas)], capture_output=True, text=True, encoding="utf-8", check=False,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+    assert hasil.returncode == 0, hasil.stderr
+    assert "κ" in hasil.stdout

@@ -151,11 +151,11 @@ def test_skrip_pilih_restoran_memeriksa_tanpa_mengubah_daftar(tmp_path: Path) ->
     daftar = tmp_path / "config" / "restaurants.csv"
     perintah = [sys.executable, str(ROOT / "scripts" / "pilih_restoran.py"), "--root", str(tmp_path)]
     sebelum = daftar.read_bytes()
-    assert subprocess.run(perintah, capture_output=True, text=True).returncode == 0
+    assert subprocess.run(perintah, capture_output=True, text=True, encoding="utf-8").returncode == 0
     assert daftar.read_bytes() == sebelum
 
     daftar.write_bytes(sebelum.replace(b"Masakan Jepang", b"Martabak"))
-    proses = subprocess.run(perintah, capture_output=True, text=True)
+    proses = subprocess.run(perintah, capture_output=True, text=True, encoding="utf-8")
     assert proses.returncode == 1 and "kategori Martabak: r07, r25" in proses.stderr
 
 
@@ -369,7 +369,7 @@ def _proyek(tmp_path: Path, sampel: bool) -> Path:
 
 def _jalankan_siapkan(root: Path) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(ROOT / "scripts" / "scraping" / "siapkan_ulasan.py"),
-                           "--root", str(root)], capture_output=True, text=True)
+                           "--root", str(root)], capture_output=True, text=True, encoding="utf-8")
 
 
 def test_skrip_tanpa_sampel_menulis_rekap_saja(tmp_path: Path) -> None:

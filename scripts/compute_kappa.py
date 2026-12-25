@@ -60,4 +60,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from rra.keluaran import pakai_utf8
+
+    pakai_utf8()
     raise SystemExit(main())

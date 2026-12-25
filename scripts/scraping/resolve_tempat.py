@@ -273,4 +273,7 @@ def terapkan(baris: list[dict], keluaran: list[dict], *, timpa: bool = False) ->
 
 
 if __name__ == "__main__":
+    from rra.keluaran import pakai_utf8
+
+    pakai_utf8()
     sys.exit(main())
