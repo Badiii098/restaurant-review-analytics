@@ -1,4 +1,4 @@
-"""Cakupan data penelitian: 18 restoran Jabodetabek, target total 5.000 ulasan."""
+"""Cakupan data penelitian: 25 kandidat Jabodetabek dan 8 restoran sampel."""
 
 from __future__ import annotations
 
@@ -6,25 +6,30 @@ import pytest
 
 from pathlib import Path
 
-from rra.io_layer.scope import alokasi_strata, load_active_restaurants, shortfall
+from rra.io_layer.scope import (
+    alokasi_strata,
+    load_active_restaurants,
+    load_candidates,
+    periksa_sampel,
+    shortfall,
+)
 
 pytestmark = pytest.mark.kasus("U-09")
 
 ROOT = Path(__file__).resolve().parents[1]
 RESTAURANTS = ROOT / "config" / "restaurants.csv"
-DIKELUARKAN = {"r06", "r11", "r14", "r16", "r18", "r20", "r24"}
 
 
-def test_delapan_belas_restoran_aktif() -> None:
-    aktif = load_active_restaurants(RESTAURANTS)
-    assert len(aktif) == 18
-    assert not DIKELUARKAN & {row["kode"] for row in aktif}
+def test_dua_puluh_lima_kandidat_ditelusuri() -> None:
+    kandidat = load_candidates(RESTAURANTS)
+    assert len(kandidat) == 25 and len({row["kode"] for row in kandidat}) == 25
 
 
-def test_target_total_minimal_lima_ribu() -> None:
-    aktif = load_active_restaurants(RESTAURANTS)
-    assert all(int(row["target_ulasan"]) == 280 for row in aktif)
-    assert sum(int(row["target_ulasan"]) for row in aktif) == 5040
+def test_restoran_aktif_terverifikasi_di_maps() -> None:
+    """``aktif`` = 1 hanya untuk tempat yang jumlah ulasannya di Google Maps tercatat."""
+    aktif = {row["kode"] for row in load_active_restaurants(RESTAURANTS)}
+    tercatat = {row["kode"] for row in load_candidates(RESTAURANTS) if row["ulasan_maps"]}
+    assert aktif == tercatat
 
 
 #: Tabel 3.1 proposal final — sampel tetap, tidak dipilih ulang otomatis.
@@ -32,20 +37,15 @@ SAMPEL_PROPOSAL = {"r01", "r02", "r04", "r07", "r09", "r13", "r17", "r25"}
 
 
 def test_sampel_sama_dengan_tabel_3_1_proposal() -> None:
-    """Kolom ``sampel`` (8 restoran Tabel 3.1) terpisah dari ``aktif`` (18 kandidat)."""
+    """Kolom ``sampel`` (8 restoran Tabel 3.1) adalah bagian dari ``aktif``."""
     from rra.io_layer.scope import load_sample
 
     sampel = load_sample(RESTAURANTS)
     kandidat = {row["kode"] for row in load_active_restaurants(RESTAURANTS)}
     assert {row["kode"] for row in sampel} == SAMPEL_PROPOSAL
     assert kandidat >= SAMPEL_PROPOSAL
-    per_kategori: dict[str, int] = {}
-    for row in sampel:
-        per_kategori[row["kategori"]] = per_kategori.get(row["kategori"], 0) + 1
-        target = (row.get("target_sampel") or "").strip()
-        # Kosong = ulasan restoran itu belum diambil ulang (tahap 2).
-        assert not target or 0 < int(target) <= 625
-    assert max(per_kategori.values()) <= 2
+    assert all(0 < int(row["target_sampel"]) <= 625 for row in sampel)
+    assert sum(int(row["target_sampel"]) for row in sampel) == 3288
 
 
 def test_shortfall_melaporkan_kekurangan_tanpa_galat() -> None:
@@ -65,40 +65,44 @@ from rra.config import Config  # noqa: E402
 from rra.io_layer.scope import (  # noqa: E402
     hitung_ulasan_dalam_rentang,
     load_sample,
-    pilih_sampel,
     target_per_restoran,
 )
 
 
-def _kandidat(spek: list[tuple[str, str]]) -> list[dict]:
-    return [{"kode": kode, "kategori": kategori, "target_ulasan": "280"} for kode, kategori in spek]
+def _sampel(n: int = 8, **ubah: str) -> list[dict]:
+    baris = [{"kode": f"r{i:02d}", "kategori": f"K{i}", "aktif": "1", "ulasan_maps": "300"}
+             for i in range(1, n + 1)]
+    baris[0].update(ubah)
+    return baris
 
 
-def test_pilih_delapan_urut_jumlah() -> None:
-    kandidat = _kandidat([(f"r{i:02d}", f"k{i}") for i in range(1, 11)])
-    jumlah = {f"r{i:02d}": 100 * i for i in range(1, 11)}
-    hasil = pilih_sampel(kandidat, jumlah, n=8, maks_per_kategori=2)
-    assert [r["kode"] for r in hasil] == [f"r{i:02d}" for i in range(10, 2, -1)]
+KRITERIA = {"n": 8, "min_ulasan": 300, "maks_per_kategori": 1}
 
 
-def test_batas_dua_per_kategori() -> None:
-    kandidat = _kandidat([("r01", "A"), ("r02", "A"), ("r03", "A"), ("r04", "B"), ("r05", "C")])
-    jumlah = {"r01": 900, "r02": 800, "r03": 700, "r04": 100, "r05": 50}
-    hasil = pilih_sampel(kandidat, jumlah, n=3, maks_per_kategori=2)
-    assert [r["kode"] for r in hasil] == ["r01", "r02", "r04"]
+def test_sampel_memenuhi_kriteria_proposal() -> None:
+    """Subbab 3.1.3: aktif, minimal 300 ulasan di Google Maps, satu restoran per kategori."""
+    cfg = Config.load(root=ROOT)
+    assert {k: int(cfg.get(f"sampling.{k}")) for k in ("min_ulasan", "maks_per_kategori")} == {
+        "min_ulasan": 300, "maks_per_kategori": 1}
+    assert periksa_sampel(load_sample(RESTAURANTS), **KRITERIA) == []
 
 
-def test_isi_ulang_bila_batas_menyisakan_kurang() -> None:
-    kandidat = _kandidat([("r01", "A"), ("r02", "A"), ("r03", "A"), ("r04", "B")])
-    jumlah = {"r01": 900, "r02": 800, "r03": 700, "r04": 100}
-    hasil = pilih_sampel(kandidat, jumlah, n=4, maks_per_kategori=2)
-    assert sorted(r["kode"] for r in hasil) == ["r01", "r02", "r03", "r04"]
+def test_periksa_sampel_di_batas_kriteria_lolos() -> None:
+    assert periksa_sampel(_sampel(), **KRITERIA) == []
 
 
-def test_seri_diurut_kode() -> None:
-    kandidat = _kandidat([("r03", "A"), ("r01", "B"), ("r02", "C")])
-    hasil = pilih_sampel(kandidat, {"r01": 5, "r02": 5, "r03": 5}, n=2, maks_per_kategori=2)
-    assert [r["kode"] for r in hasil] == ["r01", "r02"]
+@pytest.mark.parametrize(("ubah", "pesan"), [
+    ({"aktif": "0"}, "r01: tidak aktif"),
+    ({"ulasan_maps": "299"}, "r01: 299 ulasan, minimal 300"),
+    ({"ulasan_maps": ""}, "r01: ulasan_maps belum diisi"),
+    ({"kategori": "K2"}, "kategori K2: r01, r02 (maksimal 1)"),
+])
+def test_periksa_sampel_melaporkan_pelanggaran(ubah: dict, pesan: str) -> None:
+    assert periksa_sampel(_sampel(**ubah), **KRITERIA) == [pesan]
+
+
+def test_periksa_sampel_jumlah_kurang() -> None:
+    assert periksa_sampel(_sampel(7), **KRITERIA) == ["jumlah sampel 7, seharusnya 8"]
 
 
 def test_target_dibatasi_625() -> None:
@@ -136,31 +140,23 @@ def test_sampel_sesuai_konfigurasi() -> None:
         assert len(load_sample(RESTAURANTS)) == 8
 
 
-def test_skrip_pilih_restoran_menulis_kolom_sampel(tmp_path: Path) -> None:
+def test_skrip_pilih_restoran_memeriksa_tanpa_mengubah_daftar(tmp_path: Path) -> None:
+    import shutil
     import subprocess
     import sys
 
     (tmp_path / "config").mkdir()
-    import shutil
-    shutil.copy(ROOT / "config" / "default.yaml", tmp_path / "config" / "default.yaml")
-    shutil.copy(ROOT / "config" / "model_svm.yaml", tmp_path / "config" / "model_svm.yaml")
-    baris = ["kode,nama,query,kota,kategori,target_ulasan,aktif"]
-    baris += [f"r{i:02d},R{i},q,Jakarta,K{i % 5},280,1" for i in range(1, 13)]
-    (tmp_path / "config" / "restaurants.csv").write_text("\n".join(baris) + "\n", encoding="utf-8")
-    maps = tmp_path / "data" / "raw" / "maps"
-    maps.mkdir(parents=True)
-    for i in range(1, 13):
-        (maps / f"r{i:02d}_hasil.jsonl").write_text(
-            "".join(json.dumps({"review_id": f"r{i}-{j}", "teks": f"ulasan nomor {j}",
-                                "tanggal": "2024-01-01"}) + "\n" for j in range(50 * i)),
-            encoding="utf-8")
-    proses = subprocess.run([sys.executable, str(ROOT / "scripts" / "pilih_restoran.py"),
-                             "--root", str(tmp_path), "--tulis"], capture_output=True, text=True)
-    assert proses.returncode == 0, proses.stderr
-    sampel = load_sample(tmp_path / "config" / "restaurants.csv")
-    assert len(sampel) == 8
-    assert all(int(r["target_sampel"]) <= 625 for r in sampel)
-    assert {r["kode"] for r in sampel} >= {"r12", "r11"}
+    for nama in ("default.yaml", "model_svm.yaml", "restaurants.csv"):
+        shutil.copy(ROOT / "config" / nama, tmp_path / "config" / nama)
+    daftar = tmp_path / "config" / "restaurants.csv"
+    perintah = [sys.executable, str(ROOT / "scripts" / "pilih_restoran.py"), "--root", str(tmp_path)]
+    sebelum = daftar.read_bytes()
+    assert subprocess.run(perintah, capture_output=True, text=True).returncode == 0
+    assert daftar.read_bytes() == sebelum
+
+    daftar.write_bytes(sebelum.replace(b"Masakan Jepang", b"Martabak"))
+    proses = subprocess.run(perintah, capture_output=True, text=True)
+    assert proses.returncode == 1 and "kategori Martabak: r07, r25" in proses.stderr
 
 
 # --- Temuan tinjauan akhir ----------------------------------------------------
@@ -173,7 +169,7 @@ def test_sampel_ditetapkan_tanpa_data_mentah_memakai_target_tersimpan(tmp_path: 
     daftar = tmp_path / "restaurants.csv"
     daftar.write_text("\n".join(baris) + "\n", encoding="utf-8")
     hasil = ringkas_sampel(daftar, tmp_path / "tidak-ada", n=8, rentang=(2021, 2026),
-                           maks_per_kategori=2, batas=625)
+                           maks_per_kategori=1, batas=625)
     assert hasil["ditetapkan"] is True
     assert [r["target"] for r in hasil["restoran"]] == [300] * 8
     assert all(r["tersedia"] is None for r in hasil["restoran"])
@@ -189,42 +185,6 @@ def test_ambil_berstrata_proporsional_dan_lengkap() -> None:
     assert len(hasil) == 500 and hasil["review_id"].is_unique
     assert hasil["restaurant"].value_counts().to_dict() == {"A": 300, "B": 150, "C": 50}
     assert ambil_berstrata(frame, 500, "restaurant", seed=42)["review_id"].tolist() == hasil["review_id"].tolist()
-
-
-def test_pilih_restoran_menolak_menulis_bila_kandidat_belum_di_scrape(tmp_path: Path) -> None:
-    import shutil
-    import subprocess
-    import sys
-
-    (tmp_path / "config").mkdir()
-    for nama in ("default.yaml", "model_svm.yaml"):
-        shutil.copy(ROOT / "config" / nama, tmp_path / "config" / nama)
-    baris = ["kode,nama,query,kota,kategori,target_ulasan,aktif"]
-    baris += [f"r{i:02d},R{i},q,Jakarta,K{i},280,1" for i in range(1, 10)]
-    daftar = tmp_path / "config" / "restaurants.csv"
-    daftar.write_text("\n".join(baris) + "\n", encoding="utf-8")
-    maps = tmp_path / "data" / "raw" / "maps"
-    maps.mkdir(parents=True)
-    for i in range(1, 9):                       # r09 belum di-scrape
-        (maps / f"r{i:02d}_hasil.jsonl").write_text(
-            json.dumps({"review_id": f"r{i}", "teks": "enak", "tanggal": "2024-01-01"}) + "\n",
-            encoding="utf-8")
-    perintah = [sys.executable, str(ROOT / "scripts" / "pilih_restoran.py"), "--root", str(tmp_path), "--tulis"]
-    proses = subprocess.run(perintah, capture_output=True, text=True)
-    assert proses.returncode == 3 and "r09" in proses.stderr
-    assert "sampel" not in daftar.read_text(encoding="utf-8").splitlines()[0]
-    assert subprocess.run([*perintah, "--paksa"], capture_output=True, text=True).returncode == 0
-    assert len(load_sample(daftar)) == 8
-
-    # data r09 ada tetapi pengambilannya macet: tetap ditolak sampai diulang
-    daftar.write_text("\n".join(baris) + "\n", encoding="utf-8")
-    (maps / "r09_hasil.jsonl").write_text(
-        json.dumps({"review_id": "r9", "teks": "enak", "tanggal": "2024-01-01"}) + "\n", encoding="utf-8")
-    (maps / "r09_hasil.meta.json").write_text(json.dumps({"kode": "r09", "status": "macet"}), encoding="utf-8")
-    proses = subprocess.run(perintah, capture_output=True, text=True)
-    assert proses.returncode == 3 and "r09 (macet)" in proses.stderr
-    (maps / "r09_hasil.meta.json").write_text(json.dumps({"kode": "r09", "status": "ok"}), encoding="utf-8")
-    assert subprocess.run(perintah, capture_output=True, text=True).returncode == 0
 
 
 def test_alokasi_strata_proporsional() -> None:

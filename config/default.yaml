@@ -85,13 +85,17 @@ evaluation:
   test_size: 0.20            # porsi data uji terpisah (hold-out)
 
 # ---------------------------------------------------------------
-# SAMPEL — purposive sampling delapan restoran dari kandidat aktif
+# SAMPEL — purposive sampling delapan restoran (proposal subbab 3.1.3):
+#   (1) aktif dan terverifikasi di Google Maps; (2) minimal `min_ulasan`
+#   ulasan di Google Maps, termasuk tanpa teks; (3) satu restoran per kategori.
+#   Sampel ditetapkan di kolom `sampel` config/restaurants.csv.
 # ---------------------------------------------------------------
 sampling:
   n_restoran: 8
   teknik: purposive
   rentang_tahun: [2021, 2026]
-  maks_per_kategori: 2
+  maks_per_kategori: 1
+  min_ulasan: 300            # total ulasan di Google Maps (kolom ulasan_maps)
   batas_target: 625          # target per restoran = min(tersedia, 625)
   pengaman_kartu: 3000       # scraping: batas pengaman kartu per restoran (≥ bila tercapai)
 

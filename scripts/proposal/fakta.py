@@ -35,7 +35,7 @@ def sampling() -> dict:
     n = int(cfg.get("sampling.n_restoran", 8))
     rentang = tuple(int(t) for t in cfg.get("sampling.rentang_tahun", [2021, 2026]))
     batas = int(cfg.get("sampling.batas_target", 625))
-    maks = int(cfg.get("sampling.maks_per_kategori", 2))
+    maks = int(cfg.get("sampling.maks_per_kategori", 1))
     hasil = ringkas_sampel(ROOT / "config" / "restaurants.csv", ROOT / "data" / "raw" / "maps",
                            n=n, rentang=rentang, maks_per_kategori=maks, batas=batas)
     return {**hasil, "teknik": cfg.get("sampling.teknik", "purposive")}

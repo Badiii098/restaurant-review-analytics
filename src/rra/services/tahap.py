@@ -78,14 +78,14 @@ def status(cfg: Config) -> dict:
 def data(cfg: Config) -> dict:
     import pandas as pd  # noqa: PLC0415
 
-    from rra.io_layer.scope import load_active_restaurants, ringkas_sampel  # noqa: PLC0415
+    from rra.io_layer.scope import load_candidates, ringkas_sampel  # noqa: PLC0415
 
     daftar = cfg.root / "config" / "restaurants.csv"
-    kandidat = load_active_restaurants(daftar) if daftar.exists() else []
+    kandidat = load_candidates(daftar) if daftar.exists() else []
     sampel = ringkas_sampel(
         daftar, cfg.path("paths.raw") / "maps", n=int(cfg.get("sampling.n_restoran", 8)),
         rentang=tuple(int(t) for t in cfg.get("sampling.rentang_tahun", [2021, 2026])),
-        maks_per_kategori=int(cfg.get("sampling.maks_per_kategori", 2)),
+        maks_per_kategori=int(cfg.get("sampling.maks_per_kategori", 1)),
         batas=int(cfg.get("sampling.batas_target", 625)))
 
     ulasan: dict[str, Any] = {"total": 0, "per_restoran": {}, "rating": {}, "tahun": {}}
@@ -111,7 +111,7 @@ def data(cfg: Config) -> dict:
                          "maks_per_kategori": sampel["maks_per_kategori"],
                          "ditetapkan": sampel["ditetapkan"], "restoran": sampel["restoran"],
                          "target_total": sampel["target_total"],
-                         "langkah": "python scripts/pilih_restoran.py --tulis"},
+                         "langkah": "isi kolom sampel di config/restaurants.csv, lalu python scripts/pilih_restoran.py"},
             "ulasan": ulasan}
 
 

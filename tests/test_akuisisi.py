@@ -142,7 +142,7 @@ def test_skrip_tanpa_sampel_menulis_rekap_saja(tmp_path: Path) -> None:
     root = _proyek(tmp_path, sampel=False)
     proses = _jalankan(root)
     assert proses.returncode == 2, proses.stderr
-    assert "pilih_restoran.py --tulis" in proses.stderr
+    assert "kolom sampel" in proses.stderr
     assert (root / "reports" / "rekap_restoran.csv").exists()
     assert not (root / "data" / "raw" / "reviews.csv").exists()
 

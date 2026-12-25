@@ -15,7 +15,7 @@ sebanyak min(tersedia, 625). Nama penulis tidak ditulis ke berkas mana pun.
 Urutan pemakaian::
 
     python scripts/scraping/siapkan_ulasan.py          # rekap semua kandidat
-    python scripts/pilih_restoran.py --tulis           # tetapkan 8 sampel
+    python scripts/pilih_restoran.py                   # periksa 8 sampel (kolom sampel diisi manual)
     python scripts/scraping/siapkan_ulasan.py          # tulis reviews.csv + Tabel 3.1
 """
 
@@ -102,8 +102,8 @@ def main() -> int:
               + ", ".join(f"{k} ({a})" for k, a in ulang))
 
     if not sampel:
-        print("\nSampel belum ditetapkan, jadi reviews.csv belum ditulis. Jalankan:\n"
-              "    python scripts/pilih_restoran.py --tulis\nlalu ulangi skrip ini.", file=sys.stderr)
+        print("\nSampel belum ditetapkan, jadi reviews.csv belum ditulis. Isi kolom sampel di\n"
+              "config/restaurants.csv, periksa dengan python scripts/pilih_restoran.py, lalu ulangi skrip ini.", file=sys.stderr)
         return 2
 
     tabel = tabel_markdown([r for r in ringkas if r["sampel"]], rentang, batas)

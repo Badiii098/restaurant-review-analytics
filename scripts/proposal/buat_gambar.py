@@ -193,7 +193,7 @@ def _kosong(t: Path, pesan: str) -> None:
 def g36(t: Path) -> None:
     s = fakta()["sampling"]
     if not s["restoran"]:
-        _kosong(t, "Ulasan per restoran sampel ditampilkan setelah pemilihan sampel\n(python scripts/pilih_restoran.py --tulis)")
+        _kosong(t, "Ulasan per restoran sampel ditampilkan setelah pemilihan sampel\n(kolom sampel di config/restaurants.csv)")
         return
     if any(r["tersedia"] is None for r in s["restoran"]):
         _kosong(t, "Jumlah ulasan per restoran sampel membutuhkan data/raw/maps di mesin pembangun naskah")
