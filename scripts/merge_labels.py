@@ -5,8 +5,11 @@ Aturan penggabungan:
 
 * Label final adalah label peneliti pada ``anotator_1.csv`` (500 ulasan) dan,
   bila ada, ``tambahan_purposive.csv`` (paling banyak 100 ulasan tambahan
-  purposive hasil pilot sebaran kelas). Baris dengan ``aspect`` kosong berarti
-  aspek tidak dibahas.
+  purposive hasil pilot sebaran kelas).
+* Baris dengan ``aspect`` kosong berarti ulasan tidak membahas aspek mana pun,
+  tetapi hanya bila seluruh anotasi sudah selesai. Karena itu ulasan kosong baru
+  disimpan sebagai ulasan tanpa aspek dengan opsi ``--lengkap``; tanpa opsi itu
+  ulasan kosong dianggap belum dilabeli dan tidak disertakan.
 * ``anotator_2.csv`` (100 ulasan) hanya dipakai untuk κ Cohen dan untuk
   mencatat pertentangan. Setiap pasangan (ulasan, aspek) yang kategorinya
   berbeda (tidak dibahas, positif, netral, negatif) ditulis ke
@@ -16,7 +19,8 @@ Aturan penggabungan:
 
 Contoh::
 
-    python scripts/merge_labels.py
+    python scripts/merge_labels.py             # selagi anotasi berjalan
+    python scripts/merge_labels.py --lengkap   # setelah seluruh ulasan dilabeli
 """
 
 from __future__ import annotations
@@ -58,9 +62,19 @@ def read_annotations(path: Path, annotator: str) -> pd.DataFrame:
     return frame
 
 
+def tanpa_aspek(path: Path) -> pd.DataFrame:
+    """Ulasan pada berkas anotasi yang seluruh barisnya tidak memuat aspek."""
+    frame = pd.read_csv(path, dtype=str).fillna("")
+    beraspek = set(frame.loc[frame["aspect"].str.strip().ne(""), "review_id"])
+    kosong = frame[~frame["review_id"].isin(beraspek)].drop_duplicates("review_id")
+    return kosong[["review_id", "text"]].assign(aspect="", sentiment="", annotator=path.stem)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=str(ROOT))
+    parser.add_argument("--lengkap", action="store_true",
+                        help="Seluruh ulasan sudah dilabeli; ulasan kosong disimpan sebagai tanpa aspek.")
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
@@ -74,6 +88,14 @@ def main() -> int:
         return 1
     sumber = [pertama] + [p for p in (reference / "tambahan_purposive.csv",) if p.exists()]
     combined = pd.concat([read_annotations(p, p.stem) for p in sumber], ignore_index=True)
+    kosong = pd.concat([tanpa_aspek(p) for p in sumber], ignore_index=True)
+    kosong = kosong[~kosong["review_id"].isin(set(combined["review_id"]))]
+    if args.lengkap:
+        combined = pd.concat([combined, kosong], ignore_index=True)
+        print(f"Ulasan tanpa aspek: {len(kosong)} (disimpan)")
+    elif len(kosong):
+        print(f"{len(kosong)} ulasan tanpa isian aspek tidak disertakan. Bila seluruh anotasi "
+              "sudah selesai, jalankan lagi dengan --lengkap.")
 
     # Pertentangan dengan anotator kedua dicatat, tidak dibuang diam-diam.
     kedua = reference / "anotator_2.csv"
@@ -103,8 +125,8 @@ def main() -> int:
     merged.to_csv(target, index=False)
     print(f"Data berlabel  : {target}")
     print(f"Baris label    : {len(merged)} (dari {combined['review_id'].nunique()} ulasan)")
-    print(f"Aspek          : {sorted(set(merged['aspect']))}")
-    print(f"Sentimen       : {sorted(set(merged['sentiment']))}")
+    print(f"Aspek          : {sorted(set(merged['aspect']) - {''})}")
+    print(f"Sentimen       : {sorted(set(merged['sentiment']) - {''})}")
     print()
     print("Langkah berikutnya: python -m rra.cli run")
     return 0

@@ -39,9 +39,11 @@ RULES, FALLBACK = muat_aturan()
 
 def recommend_action(aspect: str, phrase: str) -> str:
     """Tentukan tindakan perbaikan untuk sebuah aspek dan frasa keluhan."""
-    text = f" {phrase.lower()} "
+    # Frasa ditampilkan dengan spasi ("tidak enak"), sedangkan kata kunci pada berkas
+    # aturan memakai garis bawah ("tidak_enak"); keduanya disamakan sebelum dicocokkan.
+    text = f" {phrase.lower().replace('_', ' ')} "
     for keywords, action in RULES.get(aspect, []):
-        for keyword in keywords:
+        for keyword in (k.replace("_", " ") for k in keywords):
             if f" {keyword} " in text or keyword in text:
                 return action
     return FALLBACK.get(

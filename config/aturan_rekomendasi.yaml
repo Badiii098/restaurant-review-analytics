@@ -104,31 +104,33 @@ aturan:
     tindakan: Meninjau ulang tata letak meja untuk memberi jarak antartamu yang memadai.
   fasilitas:
   - kata_kunci:
-    - parkir
-    - sempit
-    tindakan: Meninjau penataan area parkir dan menjajaki kerja sama lahan parkir tambahan.
-  - kata_kunci:
     - toilet
-    - kotor
-    - bau
     tindakan: Menerapkan jadwal pembersihan toilet berkala yang tercatat dan menambah perlengkapan kebersihan.
   - kata_kunci:
+    - parkir
+    tindakan: Meninjau penataan area parkir dan menjajaki kerja sama lahan parkir tambahan.
+  - kata_kunci:
     - wifi
-    - lambat
     - lemot
     - tidak_kencang
     tindakan: Meningkatkan kapasitas jaringan dan menempatkan titik akses tambahan.
   - kata_kunci:
-    - kursi
-    - tempat_duduk
-    - meja
-    - sempit
-    tindakan: Meninjau jumlah dan penataan tempat duduk agar lebih lapang.
+    - kotor
+    - jorok
+    - bau
+    - tidak_bersih
+    - kurang_bersih
+    tindakan: Menyusun jadwal pembersihan meja, alat makan, dan area umum serta memeriksanya secara berkala.
   - kata_kunci:
     - colokan
     - charger
-    - tidak_ada
     tindakan: Menambah titik colokan listrik pada area yang paling sering digunakan.
+  - kata_kunci:
+    - kursi
+    - duduk
+    - meja
+    - sempit
+    tindakan: Meninjau jumlah dan penataan tempat duduk agar lebih lapang.
 cadangan:
   makanan: Meninjau mutu sajian pada menu yang paling sering dikeluhkan.
   pelayanan: Meninjau alur pelayanan dan menetapkan standar waktu layanan.

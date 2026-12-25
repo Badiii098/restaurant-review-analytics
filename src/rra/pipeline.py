@@ -135,8 +135,11 @@ class Pipeline:
     def label_menggantikan_prediksi(
         predictions: Sequence[Prediction], examples: Sequence[TrainingExample]
     ) -> tuple[list[Prediction], int]:
-        """Ganti prediksi ulasan berlabel dengan label anotasinya (keyakinan 1,0)."""
-        label = {e.review_id: e for e in examples if e.aspects}
+        """Ganti prediksi ulasan berlabel dengan label anotasinya (keyakinan 1,0).
+
+        Ulasan yang dianotasi tanpa aspek juga diganti: hasilnya tanpa aspek.
+        """
+        label = {e.review_id: e for e in examples}
         hasil: list[Prediction] = []
         diganti = 0
         for prediction in predictions:

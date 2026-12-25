@@ -10,13 +10,13 @@ aspek tersebut. Ulasan tambahan ditandai sebagai tambahan purposive.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Mapping
 
 import pandas as pd
 
 from rra.contracts import ASPECTS, SENTIMENTS
-from rra.preprocess.resources import ASPECT_KEYWORDS, klausa_cocok
+from rra.preprocess.cleaner import TextCleaner
+from rra.preprocess.resources import aspek_klausa
 
 N_PILOT = 100
 N_TOTAL = 500
@@ -52,9 +52,9 @@ def kelas_kurang(proyeksi_kelas: Mapping[str, Mapping[str, float]],
             if float(proyeksi_kelas.get(a, {}).get(s, 0)) < ambang]
 
 
-def _kata(teks: str) -> str:
-    """Huruf kecil tanpa tanda baca, agar "parkirnya," dikenali sebagai penanda."""
-    return re.sub(r"[^\w\s]", " ", teks.lower())
+def _aspek_ulasan(teks: str, pembersih: TextCleaner) -> set[str]:
+    """Aspek yang ditandai ulasan, dibaca per klausa seperti pada model (subbab 2.6)."""
+    return set().union(*(aspek_klausa(k) for k in pembersih.clean_clauses(teks)))
 
 
 def pilih_tambahan(ulasan: pd.DataFrame, aspek_kurang: Iterable[str], sudah: Iterable[str],
@@ -75,11 +75,12 @@ def pilih_tambahan(ulasan: pd.DataFrame, aspek_kurang: Iterable[str], sudah: Ite
     kandidat = ulasan[(rating <= RATING_MAKS_TAMBAHAN) & ~ulasan["review_id"].astype(str).isin(sudah)]
     jatah = {a: maks // len(aspek_kurang) for a in aspek_kurang}
     jatah[aspek_kurang[0]] += maks - sum(jatah.values())
+    pembersih = TextCleaner()
+    penanda = kandidat["text"].astype(str).map(lambda teks: _aspek_ulasan(teks, pembersih))
     terpilih: list[dict] = []
     dipakai: set[str] = set()
     for aspek in aspek_kurang:
-        cocok = kandidat[kandidat["text"].astype(str).map(
-            lambda teks, a=aspek: klausa_cocok(_kata(teks), ASPECT_KEYWORDS.get(a, ())))]
+        cocok = kandidat[penanda.map(lambda ada, a=aspek: a in ada).astype(bool)]
         cocok = cocok[~cocok["review_id"].astype(str).isin(dipakai)]
         ambil = cocok.sample(n=min(jatah[aspek], len(cocok)), random_state=seed)
         for baris in ambil.itertuples(index=False):

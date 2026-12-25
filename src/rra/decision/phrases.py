@@ -26,9 +26,8 @@ from rra.decision.polarity import is_complaint_clause
 from rra.preprocess.cleaner import ngrams
 from rra.preprocess.resources import (
     AKHIRAN_DIIZINKAN,
-    ASPECT_KEYWORDS,
     ASPECT_NOUNS,
-    klausa_cocok,
+    aspek_klausa,
 )
 
 #: Kata penghubung yang tidak boleh menjadi bagian frasa.
@@ -199,19 +198,10 @@ class ComplaintPhraseExtractor:
                 for rid, clauses in docs]
 
     @staticmethod
-    def _clause_matches(clause: str, keywords: Sequence[str]) -> bool:
-        """Benar bila klausa memuat kata penanda aspek; lihat :func:`klausa_cocok`."""
-        return klausa_cocok(clause, keywords)
-
-    @staticmethod
     def _filter(
         aspect: str, clauses: Sequence[str], *, complaint_only: bool
     ) -> list[str]:
-        keywords = ASPECT_KEYWORDS.get(aspect, ())
-        selected = [
-            clause for clause in clauses
-            if ComplaintPhraseExtractor._clause_matches(clause, keywords)
-        ]
+        selected = [clause for clause in clauses if aspect in aspek_klausa(clause)]
         if complaint_only:
             return [clause for clause in selected if is_complaint_clause(clause)]
         return selected

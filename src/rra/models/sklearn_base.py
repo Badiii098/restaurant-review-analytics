@@ -233,7 +233,13 @@ class SklearnAspectSentimentModel(AspectSentimentModel):
             return []
         clauses = self._clauses(texts, clauses)
         matrix = self.vectorizer.transform(texts)
-        aspect_scores = np.atleast_2d(_scores(self.aspect_classifier, matrix))
+        aspect_scores = np.atleast_2d(_scores(self.aspect_classifier, matrix)).copy()
+        # Aspek yang tidak punya contoh latih (atau muncul di semua contoh) memakai
+        # prediktor konstan bernilai 0 atau 1. Nilai itu dipakai langsung: lewat
+        # sigmoid, nilai 0 menjadi 0,5 sehingga aspek tanpa contoh selalu lolos ambang.
+        for column, estimator in enumerate(self.aspect_classifier.estimators_):
+            if not hasattr(estimator, "coef_") and hasattr(estimator, "y_"):
+                aspect_scores[:, column] = float(np.ravel(estimator.y_)[0])
         classes = list(self.aspect_binarizer.classes_)
 
         # Kumpulkan (ulasan, aspek) terdeteksi per aspek agar sentimen diprediksi per batch.
@@ -241,9 +247,8 @@ class SklearnAspectSentimentModel(AspectSentimentModel):
         for index in range(len(texts)):
             terpilih = [column for column in range(len(classes))
                         if float(aspect_scores[index, column]) >= self.aspect_threshold]
-            if not terpilih:
-                # Jaminan kontrak: setiap ulasan minimal menghasilkan satu pasangan.
-                terpilih = [int(np.argmax(aspect_scores[index]))]
+            # Bila tidak ada aspek yang mencapai ambang, ulasan dicatat sebagai
+            # ulasan tanpa aspek (proposal subbab 2.6 dan 3.1.3), bukan dipaksa.
             for column in terpilih:
                 aspect = classes[column]
                 teks, fallback = teks_aspek(clauses[index], aspect, texts[index])

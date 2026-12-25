@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from rra.preprocess.cleaner import TextCleaner, ngrams
-from rra.preprocess.resources import ASPECT_KEYWORDS, CLAUSE_CONNECTORS, klausa_cocok, teks_aspek
+from rra.preprocess.resources import CLAUSE_CONNECTORS, aspek_klausa, klausa_cocok, teks_aspek
 
 pytestmark = pytest.mark.kasus("U-02")
 
@@ -190,6 +190,5 @@ def test_td_berarti_tadi_bukan_negasi(cleaner: TextCleaner) -> None:
 
 
 def test_terima_kasih_bukan_aspek_pelayanan_dan_antri_termasuk(cleaner: TextCleaner) -> None:
-    kunci = ASPECT_KEYWORDS["pelayanan"]
-    assert not klausa_cocok(cleaner.clean("terima kasih 🙏"), kunci)
-    assert klausa_cocok(cleaner.clean("antri lama"), kunci)
+    assert "pelayanan" not in aspek_klausa(cleaner.clean("terima kasih 🙏"))
+    assert "pelayanan" in aspek_klausa(cleaner.clean("antri lama"))
