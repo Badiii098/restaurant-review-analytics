@@ -24,7 +24,11 @@ from typing import Iterable, Mapping, Sequence
 from rra.contracts import ComplaintPhrase
 from rra.decision.polarity import is_complaint_clause
 from rra.preprocess.cleaner import ngrams
-from rra.preprocess.resources import ASPECT_KEYWORDS, ASPECT_NOUNS
+from rra.preprocess.resources import (
+    AKHIRAN_DIIZINKAN,
+    ASPECT_NOUNS,
+    aspek_klausa,
+)
 
 #: Kata penghubung yang tidak boleh menjadi bagian frasa.
 FORBIDDEN_TOKENS: frozenset[str] = frozenset(
@@ -36,7 +40,7 @@ FORBIDDEN_TOKENS: frozenset[str] = frozenset(
 ASPECT_MARKER_TOKENS: frozenset[str] = frozenset(ASPECT_NOUNS)
 
 #: Akhiran yang boleh mengikuti kata penanda aspek pada pencocokan klausa.
-_ALLOWED_SUFFIXES: frozenset[str] = frozenset({"nya", "ku", "mu", "lah", "kah"})
+_ALLOWED_SUFFIXES: frozenset[str] = AKHIRAN_DIIZINKAN
 
 
 def display_phrase(phrase: str) -> str:
@@ -183,69 +187,21 @@ class ComplaintPhraseExtractor:
     ) -> list[tuple[str, list[str]]]:
         """Pilih klausa yang menyumbang frasa keluhan untuk satu aspek.
 
-        Penyaringan dilakukan bertingkat dan **berlaku untuk keseluruhan
-        aspek**, bukan per ulasan:
-
-        1. klausa yang memuat kata penanda aspek **dan** bernada keluhan;
-        2. bila aspek itu tidak menghasilkan satu pun klausa keluhan,
-           seluruh klausa yang memuat kata penanda aspek;
-        3. bila masih kosong, seluruh klausa ulasan.
-
-        Tingkat 2 dan 3 adalah jaring pengaman agar sebuah aspek tidak
-        menghasilkan daftar kosong hanya karena leksikon tidak mengenali
-        satu pun katanya. Berbeda dari penyaringan per ulasan, jaring
-        pengaman ini tidak dapat dipakai untuk menyelundupkan kembali
-        klausa pujian ke dalam daftar keluhan.
+        Proposal subbab 2.7: frasa keluhan dominan adalah n-gram pada klausa
+        **bernada keluhan** di setiap aspek. Karena itu hanya klausa yang
+        memuat kata penanda aspek **dan** dinilai bernada keluhan oleh
+        leksikon (subbab 2.4) yang dipakai; tidak ada jaring pengaman yang
+        memakai klausa lain. Aspek tanpa klausa keluhan tidak memiliki frasa
+        (keragaman bernilai nol).
         """
-        complaint = [(rid, self._filter(aspect, clauses, complaint_only=True))
-                     for rid, clauses in docs]
-        if any(selected for _, selected in complaint):
-            return complaint
-
-        matched = [(rid, self._filter(aspect, clauses, complaint_only=False))
-                   for rid, clauses in docs]
-        if any(selected for _, selected in matched):
-            return matched
-
-        return [(rid, list(clauses)) for rid, clauses in docs]
-
-    @staticmethod
-    def _clause_matches(clause: str, keywords: Sequence[str]) -> bool:
-        """Benar bila klausa memuat salah satu kata penanda aspek.
-
-        Pencocokan dilakukan **per kata**, bukan per substring pada seluruh
-        klausa. Pencocokan substring pernah dipakai dan terbukti salah:
-        kata penanda ``menu`` ikut cocok dengan kata ``menunggu``, sehingga
-        klausa tentang pelayanan masuk ke daftar aspek makanan.
-
-        Akhiran pemilik/keterangan (``-nya``, ``-ku``, ``-mu``, ``-lah``)
-        tetap diizinkan, sehingga ``tempatnya`` dikenali sebagai ``tempat``.
-        """
-        if not keywords:
-            return True
-        tokens = clause.split()
-        padded = f" {clause} "
-        for keyword in keywords:
-            if " " in keyword:
-                if f" {keyword} " in padded:
-                    return True
-                continue
-            for token in tokens:
-                if token == keyword:
-                    return True
-                if token.startswith(keyword) and token[len(keyword) :] in _ALLOWED_SUFFIXES:
-                    return True
-        return False
+        return [(rid, self._filter(aspect, clauses, complaint_only=True))
+                for rid, clauses in docs]
 
     @staticmethod
     def _filter(
         aspect: str, clauses: Sequence[str], *, complaint_only: bool
     ) -> list[str]:
-        keywords = ASPECT_KEYWORDS.get(aspect, ())
-        selected = [
-            clause for clause in clauses
-            if ComplaintPhraseExtractor._clause_matches(clause, keywords)
-        ]
+        selected = [clause for clause in clauses if aspect in aspek_klausa(clause)]
         if complaint_only:
             return [clause for clause in selected if is_complaint_clause(clause)]
         return selected

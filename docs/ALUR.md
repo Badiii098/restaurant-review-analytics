@@ -122,7 +122,7 @@ Sistem dirancang memberi pesan yang **menuntun**, bukan galat teknis:
 | Berkas konfigurasi tidak ada | pesan berkas tidak ditemukan + petunjuk `--config`/`--root` | `cli.py` |
 | Hasil belum pernah dijalankan | pesan "jalankan `rra run` lebih dahulu", bukan galat SQLite | `storage/repository.py` |
 | Ulasan tanpa rating | keparahan memakai nilai bawaan 0,5, dicatat pada laporan | `decision/severity.py` |
-| Aspek tanpa contoh latih | dilewati dengan catatan, bukan menghentikan alur | `models/sklearn_base.py` |
+| Aspek tanpa contoh latih | tidak pernah diprediksi, dan alur tetap berjalan | `models/sklearn_base.py` |
 
 ## 6. Urutan kerja saat memakai data sesungguhnya
 
@@ -130,9 +130,9 @@ Sistem dirancang memberi pesan yang **menuntun**, bukan galat teknis:
 2. Bentuk berkas anotasi → `scripts/make_annotation_template.py`
 3. Labeli berdua → isi `data/reference/anotator_1.csv` dan `anotator_2.csv`
 4. Hitung kesepakatan → `scripts/compute_kappa.py` → `reports/kappa.json`
-5. Gabungkan label → `scripts/merge_labels.py` → `data/reference/labels.csv`
+5. Gabungkan label → `scripts/merge_labels.py --lengkap` → `data/reference/labels.csv`
 6. Jalankan sistem → `python -m rra.cli run`
-7. Evaluasi model (pendukung) → `python -m rra.cli evaluate --folds 10`
+7. Evaluasi model (pendukung) → `python -m rra.cli evaluate --folds 5`
 8. Ukur non-fungsional → `python -m rra.cli benchmark --repeat 5`
 9. Uji sensitivitas → `python -m rra.cli sensitivity`
 10. Uji kesesuaian pakar → `python scripts/uji_pakar.py` (urutan pakar per restoran)

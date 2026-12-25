@@ -1,0 +1,139 @@
+# =====================================================================
+#  Aturan rekomendasi tindakan (Lapis 4 — modul keputusan)
+#  Proposal subbab 2.7: aturan rekomendasi disusun peneliti dari cakupan
+#  aspek pada subbab 2.2, disimpan sebagai berkas aturan yang dapat dibaca,
+#  dan tidak diuji sebagai hipotesis. Dibaca oleh src/rra/decision/rules.py.
+#
+#  Untuk setiap aspek, aturan diperiksa berurutan dari atas: aturan pertama
+#  yang salah satu kata kuncinya muncul pada frasa keluhan dipakai.
+#  `cadangan` dipakai bila tidak ada kata kunci yang cocok.
+# =====================================================================
+aturan:
+  makanan:
+  - kata_kunci:
+    - hambar
+    - tidak_enak
+    - kurang
+    tindakan: Meninjau standar bumbu dan resep pada tiap shift dapur agar rasa konsisten.
+  - kata_kunci:
+    - asin
+    - terlalu_asin
+    tindakan: Menetapkan takaran baku garam dan melakukan pencicipan sebelum penyajian.
+  - kata_kunci:
+    - basi
+    - bau
+    - tidak_segar
+    tindakan: Memeriksa rantai penyimpanan bahan dan menetapkan batas waktu penyajian.
+  - kata_kunci:
+    - keras
+    - lembek
+    - mentah
+    tindakan: Meninjau waktu dan suhu pemasakan pada menu yang paling sering dikeluhkan.
+  - kata_kunci:
+    - dingin
+    tindakan: Menyiapkan penghangat sajian dan menetapkan batas waktu antar sebelum diantar ke meja.
+  - kata_kunci:
+    - porsi
+    - kecil
+    - sedikit
+    tindakan: Meninjau ulang takaran porsi dan menyesuaikannya dengan harga jual.
+  - kata_kunci:
+    - sambal
+    tindakan: Meninjau resep sambal dan menyediakan varian tingkat kepedasan.
+  pelayanan:
+  - kata_kunci:
+    - lambat
+    - lama
+    - menunggu
+    - nunggu
+    tindakan: Meninjau jumlah tenaga kerja pada jam sibuk dan mengevaluasi alur penerimaan pesanan.
+  - kata_kunci:
+    - salah
+    - keliru
+    - tertukar
+    tindakan: Menerapkan pemeriksaan ulang pesanan sebelum disajikan dan menambah verifikasi pada sistem pesanan.
+  - kata_kunci:
+    - cuek
+    - tidak_tanggap
+    - tidak_ramah
+    tindakan: Menyelenggarakan pelatihan keramahan dan menetapkan standar penyambutan tamu.
+  - kata_kunci:
+    - antre
+    - mengantre
+    tindakan: Menambah loket atau menerapkan sistem antrean digital pada jam padat.
+  harga:
+  - kata_kunci:
+    - mahal
+    - kemahalan
+    - tidak_sepadan
+    - tidak_sebanding
+    tindakan: Meninjau ulang struktur harga dan menyajikan porsi contoh agar nilai terlihat jelas.
+  - kata_kunci:
+    - porsi
+    - kecil
+    tindakan: Menyesuaikan takaran porsi terhadap harga, atau menawarkan ukuran alternatif.
+  - kata_kunci:
+    - biaya
+    - tagihan
+    - total
+    tindakan: Memeriksa transparansi daftar harga dan kejelasan rincian tagihan.
+  suasana:
+  - kata_kunci:
+    - panas
+    - gerah
+    - ac
+    tindakan: Memeriksa kapasitas pendingin ruangan dan sirkulasi udara pada area utama.
+  - kata_kunci:
+    - kotor
+    - jorok
+    - berdebu
+    tindakan: Menyusun jadwal pembersihan rutin dan menambah pemeriksaan kebersihan berkala.
+  - kata_kunci:
+    - berisik
+    - ramai
+    - bising
+    tindakan: Meninjau tata letak ruang dan mempertimbangkan peredam suara pada area yang paling ramai.
+  - kata_kunci:
+    - bau
+    - apek
+    - tidak_sedap
+    tindakan: Memeriksa sistem pembuangan udara dan menambah pengharum ruangan berkala.
+  - kata_kunci:
+    - sempit
+    - sesak
+    tindakan: Meninjau ulang tata letak meja untuk memberi jarak antartamu yang memadai.
+  fasilitas:
+  - kata_kunci:
+    - toilet
+    tindakan: Menerapkan jadwal pembersihan toilet berkala yang tercatat dan menambah perlengkapan kebersihan.
+  - kata_kunci:
+    - parkir
+    tindakan: Meninjau penataan area parkir dan menjajaki kerja sama lahan parkir tambahan.
+  - kata_kunci:
+    - wifi
+    - lemot
+    - tidak_kencang
+    tindakan: Meningkatkan kapasitas jaringan dan menempatkan titik akses tambahan.
+  - kata_kunci:
+    - kotor
+    - jorok
+    - bau
+    - tidak_bersih
+    - kurang_bersih
+    tindakan: Menyusun jadwal pembersihan meja, alat makan, dan area umum serta memeriksanya secara berkala.
+  - kata_kunci:
+    - colokan
+    - charger
+    tindakan: Menambah titik colokan listrik pada area yang paling sering digunakan.
+  - kata_kunci:
+    - kursi
+    - duduk
+    - meja
+    - sempit
+    tindakan: Meninjau jumlah dan penataan tempat duduk agar lebih lapang.
+cadangan:
+  makanan: Meninjau mutu sajian pada menu yang paling sering dikeluhkan.
+  pelayanan: Meninjau alur pelayanan dan menetapkan standar waktu layanan.
+  harga: Meninjau kesesuaian harga terhadap mutu dan porsi yang diberikan.
+  suasana: Meninjau kenyamanan ruang pada jam operasional tersibuk.
+  fasilitas: Meninjau kelengkapan dan perawatan fasilitas pendukung.

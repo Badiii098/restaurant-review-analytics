@@ -1,6 +1,6 @@
 """KONTRAK ANTARMUKA komponen pemodelan.
 
-Kelas abstrak pada modul ini adalah **inti kebaruan penelitian**. Ia
+Kelas abstrak pada modul ini adalah kontrak lapis 3 (proposal subbab 2.8). Ia
 menyatakan secara tegas apa yang dijanjikan sebuah komponen pemodelan,
 tanpa menyatakan bagaimana janji itu ditunaikan:
 
@@ -12,9 +12,9 @@ tanpa menyatakan bagaimana janji itu ditunaikan:
     Tidak dijanjikan : algoritma, struktur fitur, maupun bentuk berkas
                model di balik kontrak ini
 
-Konsekuensinya dapat dibuktikan: komponen yang mematuhi kontrak ini
-dapat diganti tanpa mengubah modul lain mana pun. Pembuktian itulah
-yang dijalankan oleh ``tests/test_modularity.py``.
+Penelitian memakai satu komponen, yaitu TF-IDF dengan SVM linear, dan tidak
+membandingkan algoritma maupun menguji penukaran model (proposal subbab 1.3
+butir 6). Kontrak dipakai agar lapis 3 dapat diuji terpisah dari lapis lain.
 """
 
 from __future__ import annotations
@@ -54,6 +54,7 @@ class AspectSentimentModel(ABC):
         texts: Sequence[str],
         aspect_labels: AspectLabels,
         sentiment_labels: SentimentLabels,
+        clauses: Sequence[Sequence[str]] | None = None,
     ) -> "AspectSentimentModel":
         """Latih komponen.
 
@@ -65,10 +66,16 @@ class AspectSentimentModel(ABC):
             Untuk setiap teks, himpunan aspek yang dibahas.
         sentiment_labels:
             Untuk setiap teks, pemetaan aspek ke polaritas sentimennya.
+        clauses:
+            Klausa bersih setiap teks. Sentimen aspek dibaca dari klausa yang
+            menyebut aspek itu; bila ``None`` atau tidak ada klausa yang cocok,
+            seluruh teks dipakai (subbab 2.6).
         """
 
     @abstractmethod
-    def predict(self, texts: Sequence[str]) -> list[Prediction]:
+    def predict(
+        self, texts: Sequence[str], clauses: Sequence[Sequence[str]] | None = None
+    ) -> list[Prediction]:
         """Klasifikasikan sejumlah teks menjadi pasangan (aspek, sentimen)."""
 
     @abstractmethod
@@ -99,7 +106,10 @@ class AspectSentimentModel(ABC):
         }
 
     def predict_with_ids(
-        self, texts: Sequence[str], review_ids: Sequence[str]
+        self,
+        texts: Sequence[str],
+        review_ids: Sequence[str],
+        clauses: Sequence[Sequence[str]] | None = None,
     ) -> list[Prediction]:
         """Klasifikasikan teks sekaligus menetapkan identitas ulasan.
 
@@ -109,7 +119,7 @@ class AspectSentimentModel(ABC):
         """
         if len(texts) != len(review_ids):
             raise ValueError("Jumlah teks dan identitas ulasan tidak sama.")
-        predictions = self.predict(texts)
+        predictions = self.predict(texts, clauses=clauses)
         for prediction, review_id in zip(predictions, review_ids):
             prediction.review_id = str(review_id)
         return predictions

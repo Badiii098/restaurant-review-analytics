@@ -69,8 +69,7 @@ def build_model(cfg: Any) -> AspectSentimentModel:
     """Bangun komponen model sesuai isi konfigurasi.
 
     Hanya nilai ``model.name`` yang menentukan implementasi mana yang
-    dipakai. Seluruh parameter lain diteruskan tanpa perubahan — inilah
-    yang membuat penggantian komponen cukup dilakukan lewat konfigurasi.
+    dipakai. Seluruh parameter lain diteruskan tanpa perubahan.
     """
     name = str(cfg.get("model.name", "svm"))
     cls = get_model_class(name)

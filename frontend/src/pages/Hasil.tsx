@@ -4,6 +4,7 @@ import { api, type Frasa, type Prioritas, type Rekomendasi } from "../api";
 import { BelumTersedia } from "../components/BelumTersedia";
 import { Chip, Kartu, Kepala, Stat } from "../components/Kartu";
 import { Muat } from "../components/Muat";
+import { Link } from "react-router-dom";
 import { angka, skor100, waktu } from "../format";
 
 export function TabelPrioritas({ prioritas }: { prioritas: Prioritas[] }) {
@@ -38,7 +39,18 @@ function kelompok(frasa: Frasa[]): [string, Frasa[]][] {
 }
 
 /** Dua tindakan teratas per aspek; sisanya dapat dibuka. */
-function TabelRekomendasi({ daftar }: { daftar: Rekomendasi[] }) {
+export function TabelFrasa({ frasa }: { frasa: Frasa[] }) {
+  return (
+    <div className="tabel-wrap"><table><thead><tr><th>Aspek</th><th>Frasa teratas</th></tr></thead><tbody>
+      {kelompok(frasa).map(([aspek, daftar]) => (
+        <tr key={aspek}><td style={{ textTransform: "capitalize" }}>{aspek}</td>
+          <td>{daftar.slice(0, 3).map((f) => `${f.phrase} (${angka(f.frequency)})`).join(" · ")}</td></tr>
+      ))}
+    </tbody></table></div>
+  );
+}
+
+export function TabelRekomendasi({ daftar }: { daftar: Rekomendasi[] }) {
   const [semua, setSemua] = useState(false);
   const hitung = new Map<string, number>();
   const tampil = semua ? daftar : daftar.filter((r) => {
@@ -65,14 +77,21 @@ export function HasilPage() {
   const q = useQuery({ queryKey: ["hasil"], queryFn: api.hasil });
   const sens = useQuery({ queryKey: ["sensitivitas"], queryFn: api.sensitivitas });
   const klien = useQueryClient();
-  const ulang = useMutation({ mutationFn: api.analisis, onSuccess: () => klien.invalidateQueries() });
+  const ulang = useMutation({ mutationFn: api.analisis, onSuccess: (baru) => {
+    klien.setQueryData(["hasil"], baru.hasil);
+    return klien.invalidateQueries();
+  } });
   return (
     <>
       <Kepala no={6} judul="Hasil & prioritas perbaikan">
-        Skor prioritas = 0,4·Volume + 0,4·Keparahan + 0,2·Keragaman, ditampilkan pada skala 0–100. Setiap komponen tersimpan sebagai bahan audit.
+        Skor prioritas = 0,4·Volume + 0,4·Keparahan + 0,2·Keragaman, ditampilkan pada skala 0–100. Setiap komponen tersimpan sebagai bahan audit.{" "}
+        <Link to="/hasil/restoran">Lihat hasil per restoran</Link>
       </Kepala>
       <Muat q={q}>{(d) => d.status !== "selesai" || !d.run ? <BelumTersedia langkah={d.langkah} /> : (
         <>
+          {d.peringatan.length ? (
+            <div className="peringatan" role="alert" aria-label="Peringatan asal angka">{d.peringatan.join(" ")}</div>
+          ) : null}
           <div className="grid grid-4">
             <Stat nilai={angka(d.run.n_reviews)} label="Ulasan dianalisis" />
             <Stat nilai={d.prioritas[0]?.label ?? "—"} label="Prioritas pertama" />
@@ -90,13 +109,8 @@ export function HasilPage() {
             </div>
           </Kartu>
           <div className="grid grid-2 mt">
-            <Kartu judul="Frasa keluhan dominan" sub="Frekuensi kemunculan per aspek; dapat ditelusuri ke ulasan contoh.">
-              <div className="tabel-wrap"><table><thead><tr><th>Aspek</th><th>Frasa teratas</th></tr></thead><tbody>
-                {kelompok(d.frasa).map(([aspek, daftar]) => (
-                  <tr key={aspek}><td style={{ textTransform: "capitalize" }}>{aspek}</td>
-                    <td>{daftar.slice(0, 3).map((f) => `${f.phrase} (${angka(f.frequency)})`).join(" · ")}</td></tr>
-                ))}
-              </tbody></table></div>
+            <Kartu judul="Frasa keluhan dominan" sub="Gabungan seluruh restoran. Frekuensi kemunculan per aspek; dapat ditelusuri ke ulasan contoh.">
+              <TabelFrasa frasa={d.frasa} />
             </Kartu>
             <Kartu judul="Tindakan yang disarankan" sub="Dari tabel aturan DINESERV, bukan keluaran model.">
               <TabelRekomendasi daftar={d.rekomendasi} />
@@ -104,7 +118,7 @@ export function HasilPage() {
           </div>
           <Kartu judul="Uji sensitivitas bobot ±10%" className="mt" sub="Apakah peringkat pertama bertahan saat satu bobot digeser?">
             <Muat q={sens}>{(s) => s.status !== "selesai" ? <BelumTersedia langkah={s.langkah} /> : (
-              <div className="tabel-wrap"><table>
+              <><div className="tabel-wrap"><table>
                 <thead><tr><th>Komponen</th><th>Arah</th><th>Peringkat</th><th className="num">τ Kendall</th><th>Peringkat 1</th></tr></thead>
                 <tbody>{s.skenario.map((r) => (
                   <tr key={r.komponen + r.arah}><td>{r.komponen}</td><td>{r.arah}10%</td><td>{r.peringkat.join(" › ")}</td>
@@ -112,6 +126,15 @@ export function HasilPage() {
                     <td><Chip status={r.peringkat_1_sama ? "lulus" : "gagal"} teks={r.peringkat_1_sama ? "Sama" : "Berubah"} /></td></tr>
                 ))}</tbody>
               </table></div>
+              {s.per_restoran?.length ? (
+                <div className="tabel-wrap mt"><table>
+                  <thead><tr><th>Restoran</th><th className="num">Peringkat 1 tetap</th><th className="num">τ terendah</th></tr></thead>
+                  <tbody>{s.per_restoran.map((r) => (
+                    <tr key={r.nama}><td>{r.nama}</td><td className="num">{r.peringkat_1_sama} dari {r.n_skenario} skenario</td>
+                      <td className="num">{angka(r.tau_terendah, 2)}</td></tr>
+                  ))}</tbody>
+                </table></div>
+              ) : null}</>
             )}</Muat>
           </Kartu>
         </>

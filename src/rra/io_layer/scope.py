@@ -1,28 +1,32 @@
-"""Cakupan sampel penelitian: restoran aktif dan kekurangan ulasan.
+"""Cakupan sampel penelitian: kandidat, restoran aktif, dan sampel.
 
-Kandidat penelitian adalah 18 restoran aktif di Jabodetabek. Sampel analisis
-dipilih dari kandidat itu secara *purposive* dengan kriteria tertulis pada
-``config/default.yaml`` (blok ``sampling``): urut menurut jumlah ulasan dalam
-rentang tahun, paling banyak ``maks_per_kategori`` per kategori, sampai
-``n_restoran`` (8). Restoran dengan kolom ``aktif`` bernilai 0 tetap tercatat
-di ``config/restaurants.csv`` agar alasan pengeluarannya dapat ditelusuri.
+Sebanyak 25 restoran ditelusuri dan dicatat di ``config/restaurants.csv``. Kolom
+``aktif`` = 1 berarti tempatnya terverifikasi di Google Maps dan ulasannya sudah
+diambil. Delapan restoran sampel (kolom ``sampel`` = 1) ditetapkan secara
+*purposive* dengan kriteria tertulis pada proposal subbab 3.1.3 dan blok
+``sampling`` di ``config/default.yaml``: aktif, minimal ``min_ulasan`` ulasan di
+Google Maps, dan paling banyak ``maks_per_kategori`` (1) restoran per kategori.
+Jumlah ulasan tidak dipakai untuk mengurutkan kandidat.
 """
 
 from __future__ import annotations
 
 import csv
-import json
 from pathlib import Path
 from typing import Iterable, Mapping
 
 _TIDAK_AKTIF = {"0", "false", "False", "tidak"}
 
 
+def load_candidates(path: Path) -> list[dict]:
+    """Seluruh restoran kandidat yang ditelusuri, aktif maupun tidak."""
+    with Path(path).open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
 def load_active_restaurants(path: Path) -> list[dict]:
     """Baca daftar restoran dan kembalikan yang aktif saja, urut sesuai berkas."""
-    with Path(path).open(encoding="utf-8", newline="") as handle:
-        rows = list(csv.DictReader(handle))
-    return [row for row in rows if (row.get("aktif") or "1").strip() not in _TIDAK_AKTIF]
+    return [row for row in load_candidates(path) if (row.get("aktif") or "1").strip() not in _TIDAK_AKTIF]
 
 
 def shortfall(active: Iterable[Mapping[str, str]], counts: Mapping[str, int]) -> list[dict]:
@@ -51,49 +55,42 @@ def load_sample(path: Path) -> list[dict]:
 
 
 def hitung_ulasan_dalam_rentang(maps_dir: Path, rentang: tuple[int, int]) -> dict[str, int]:
-    """Jumlah ulasan per kode restoran yang tahunnya berada dalam ``rentang`` (inklusif)."""
-    folder = Path(maps_dir)
-    if not folder.is_dir():
-        return {}
-    awal, akhir = rentang
-    hasil: dict[str, int] = {}
-    for berkas in sorted(folder.glob("*_hasil.jsonl")):
-        kode = berkas.name.removesuffix("_hasil.jsonl")
-        n = 0
-        for baris in berkas.open(encoding="utf-8"):
-            if not baris.strip():
-                continue
-            tahun = (json.loads(baris).get("tanggal") or "")[:4]
-            if tahun.isdigit() and awal <= int(tahun) <= akhir:
-                n += 1
-        hasil[kode] = n
-    return hasil
+    """Jumlah ulasan **sah** per kode restoran dalam ``rentang`` tahun (inklusif).
 
-
-def pilih_sampel(kandidat: Iterable[Mapping[str, str]], jumlah_dalam_rentang: Mapping[str, int],
-                 n: int, maks_per_kategori: int) -> list[dict]:
-    """Purposive sampling deterministik.
-
-    Kandidat diurut menurun menurut jumlah ulasan dalam rentang (seri: kode
-    menaik), lalu diambil berurutan dengan paling banyak ``maks_per_kategori``
-    per kategori. Bila batas kategori menyisakan kurang dari ``n``, sisa
-    urutan dipakai untuk mencukupi, karena jumlah sampel adalah pakem.
+    Sah = berteks, bukan simbol saja, bukan duplikat, bukan terjemahan otomatis
+    (lihat :mod:`rra.io_layer.akuisisi`), sehingga angkanya
+    sama dengan kolom "Ulasan 2021–2026" pada Tabel 3.1.
     """
-    urut = sorted((dict(r) for r in kandidat),
-                  key=lambda r: (-int(jumlah_dalam_rentang.get(r["kode"], 0)), r["kode"]))
-    terpilih: list[dict] = []
-    per_kategori: dict[str, int] = {}
-    for row in urut:
-        kategori = row.get("kategori", "")
-        if len(terpilih) < n and per_kategori.get(kategori, 0) < maks_per_kategori:
-            terpilih.append(row)
-            per_kategori[kategori] = per_kategori.get(kategori, 0) + 1
-    for row in urut:
-        if len(terpilih) >= n:
-            break
-        if row not in terpilih:
-            terpilih.append(row)
-    return terpilih
+    from rra.io_layer.akuisisi import baca_jsonl, hitung_tersedia, tandai  # noqa: PLC0415
+
+    baris = baca_jsonl(Path(maps_dir))
+    if not baris:
+        return {}
+    kode = {r["kode"] for r in baris}
+    jumlah = hitung_tersedia(tandai(baris, rentang))
+    return {k: int(jumlah.get(k, 0)) for k in sorted(kode)}
+
+
+def periksa_sampel(sampel: Iterable[Mapping[str, str]], *, n: int, min_ulasan: int,
+                   maks_per_kategori: int) -> list[str]:
+    """Pelanggaran kriteria sampel (proposal subbab 3.1.3); kosong bila semua terpenuhi."""
+    baris = list(sampel)
+    masalah = [] if len(baris) == n else [f"jumlah sampel {len(baris)}, seharusnya {n}"]
+    per_kategori: dict[str, list[str]] = {}
+    for row in baris:
+        kode = row["kode"]
+        per_kategori.setdefault(row.get("kategori", ""), []).append(kode)
+        if (row.get("aktif") or "1").strip() in _TIDAK_AKTIF:
+            masalah.append(f"{kode}: tidak aktif")
+        total = (row.get("ulasan_maps") or "").strip()
+        if not total.isdigit():
+            masalah.append(f"{kode}: ulasan_maps belum diisi")
+        elif int(total) < min_ulasan:
+            masalah.append(f"{kode}: {total} ulasan, minimal {min_ulasan}")
+    for kategori, kode in per_kategori.items():
+        if len(kode) > maks_per_kategori:
+            masalah.append(f"kategori {kategori}: {', '.join(kode)} (maksimal {maks_per_kategori})")
+    return masalah
 
 
 def target_per_restoran(tersedia: int, batas: int) -> int:
@@ -104,7 +101,7 @@ def target_per_restoran(tersedia: int, batas: int) -> int:
 def ringkas_sampel(daftar: Path, maps_dir: Path, *, n: int, rentang: tuple[int, int],
                    maks_per_kategori: int, batas: int) -> dict:
     """Sampel yang dipakai sistem dan naskah: tetapan di ``restaurants.csv`` bila ada,
-    selain itu usulan otomatis dari data mentah, selain itu kosong.
+    selain itu kosong (sampel tidak pernah dipilih otomatis).
 
     Bila sampel sudah ditetapkan tetapi data mentah tidak ada (klon baru, CI),
     target dibaca dari kolom ``target_sampel`` dan ``tersedia`` bernilai ``None``
@@ -113,14 +110,8 @@ def ringkas_sampel(daftar: Path, maps_dir: Path, *, n: int, rentang: tuple[int, 
     jumlah = hitung_ulasan_dalam_rentang(maps_dir, rentang)
     daftar = Path(daftar)
     ditetapkan = load_sample(daftar) if daftar.exists() else []
-    if ditetapkan:
-        terpilih = ditetapkan
-    elif jumlah and daftar.exists():
-        terpilih = pilih_sampel(load_active_restaurants(daftar), jumlah, n, maks_per_kategori)
-    else:
-        terpilih = []
     restoran = []
-    for r in terpilih:
+    for r in ditetapkan:
         tersedia = jumlah.get(r["kode"]) if jumlah else None
         tersimpan = (r.get("target_sampel") or "").strip()
         if tersimpan.isdigit():
@@ -150,3 +141,19 @@ def ambil_berstrata(frame, n: int, kolom: str, seed: int):  # noqa: ANN001, ANN2
     bagian = [frame[frame[kolom].fillna("") == kunci].sample(n=int(k), random_state=seed)
               for kunci, k in jatah.items() if k > 0]
     return pd.concat(bagian).sample(frac=1, random_state=seed).reset_index(drop=True)
+
+
+def alokasi_strata(jumlah: Mapping[str, int], total: int = 20, minimum: int = 2) -> dict[str, int]:
+    """Jatah sampel per kelompok rating untuk pakar (proposal 3.1.7).
+
+    Proporsional menurut ``jumlah``, minimal ``minimum`` per kelompok (dibatasi
+    yang tersedia), sisa atau kelebihan pembulatan ditanggung kelompok terbesar.
+    """
+    n = sum(jumlah.values())
+    total = min(int(total), n)
+    if not n:
+        return {k: 0 for k in jumlah}
+    jatah = {k: min(v, max(minimum, int(total * v / n))) for k, v in jumlah.items()}
+    terbesar = max(jumlah, key=lambda k: jumlah[k])
+    jatah[terbesar] = min(jumlah[terbesar], max(0, jatah[terbesar] + total - sum(jatah.values())))
+    return jatah

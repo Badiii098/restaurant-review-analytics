@@ -7,7 +7,7 @@ Kenapa perlu login sekali?
     Sejak 2026 Google Maps menampilkan maksimum 10 ulasan untuk pengunjung
     yang belum masuk, lalu memasang dinding login ("Login untuk menikmati
     fitur terbaik dari Google Maps") ketika tombol "Lihat ulasan lainnya"
-    diklik. Agar bisa menggulir sampai 400 ulasan per restoran, sesi harus
+    diklik. Agar bisa menggulir seluruh ulasan per restoran, sesi harus
     sudah login. Login dilakukan SEKALI secara manual pada profil
     `.browser-profile/`; sesi tersimpan dan dipakai lagi pada run berikutnya.
 
@@ -15,44 +15,65 @@ Pemakaian
     # 1) login sekali (jendela terbuka; login manual; skrip menunggu)
     python scripts/scraping/scrape_maps.py --login
 
-    # 2) uji 2 restoran x 60 ulasan
+    # 2) uji 2 restoran x 60 ulasan berteks
     python scripts/scraping/scrape_maps.py --pilot
 
-    # 3) pengambilan penuh sesuai config/restaurants.csv
-    python scripts/scraping/scrape_maps.py
+    # 3) pengambilan penuh sesuai config/restaurants.csv (boleh dicicil)
+    python scripts/scraping/scrape_maps.py --only r01,r02,r03
+
+Aturan berhenti (BAB III)
+    Ulasan diurutkan "Terbaru" lalu digulir sampai 20 ulasan beruntun
+    bertanggal sebelum awal rentang (``--sampai-tahun``, bawaan dari
+    ``sampling.rentang_tahun`` = 2021), atau sampai ulasan habis. Batas
+    pengaman: ``--maks-kartu`` (bawaan ``sampling.pengaman_kartu`` = 3000).
+    Semua kartu disimpan, termasuk ulasan tanpa teks, agar dapat ditandai
+    (bukan dihapus) oleh ``siapkan_ulasan.py``. Alasan berhenti dicatat di
+    meta: batas_tahun | habis | macet | batas_pengaman | target; "macet" dan
+    "batas_pengaman" membuat jumlah tersedia menjadi batas bawah (≥).
 
     # 4) memakai Brave yang sudah jalan dengan port debug
     brave-browser --remote-debugging-port=9222 --user-data-dir="$HOME/.config/brave-debug" &
     python scripts/scraping/scrape_maps.py --cdp http://127.0.0.1:9222 --limit 3
 
 Keluaran
-    data/raw/maps/<kode>_<slug>.jsonl     satu baris = satu ulasan
-    data/raw/maps/<kode>_<slug>.meta.json info tempat + status pengambilan
+    data/raw/maps/<kode>_hasil.jsonl      satu baris = satu ulasan berkode acak (akumulatif, dedup isi ulasan)
+    data/raw/maps/<kode>_hasil.meta.json  info tempat, alasan berhenti, aturan
     logs/scraping/run_<stempel>.json      ringkasan satu kali jalan
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import json
 import random
 import re
 import shutil
+import secrets
 import subprocess
 import sys
 import urllib.request
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
 from playwright.sync_api import TimeoutError as PWTimeout
 from playwright.sync_api import sync_playwright
 
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(ROOT / "src"))
 from utils_teks import normalize_text, parse_date, parse_rating  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[2]
+from rra.io_layer.akuisisi import (  # noqa: E402
+    AMBANG_COCOK,
+    alasan_berhenti_habis,
+    jumlah_dari_teks,
+    kecocokan_nama,
+    lewat_batas_tahun,
+)
+
 CONFIG = ROOT / "config" / "restaurants.csv"
 RAW_DIR = ROOT / "data" / "raw" / "maps"
 LOG_DIR = ROOT / "logs" / "scraping"
@@ -92,7 +113,7 @@ JS_STATUS_HALAMAN = """
 () => ({
   h1: ([...document.querySelectorAll('h1')][0]?.innerText || '').trim().slice(0, 40),
   tab: document.querySelectorAll('[role="tab"]').length,
-  hasil: document.querySelectorAll('a[href*="/maps/place/"]').length,
+  hasil: document.querySelectorAll('a[href*="/maps/place/"]:not([href*="accounts.google."])').length,
   tombol_ulasan: [...document.querySelectorAll('button')]
       .some(e => /^ulasan untuk|^ulasan/i.test((e.getAttribute('aria-label') || '').trim())),
 })
@@ -100,14 +121,14 @@ JS_STATUS_HALAMAN = """
 
 JS_URL_HASIL_PERTAMA = """
 () => {
-  const a = document.querySelector('a[href*="/maps/place/"]');
+  const a = document.querySelector('a[href*="/maps/place/"]:not([href*="accounts.google."])');
   return a ? a.href : null;
 }
 """
 
 JS_KLIK_HASIL_PERTAMA = """
 () => {
-  const a = document.querySelector('a[href*="/maps/place/"]');
+  const a = document.querySelector('a[href*="/maps/place/"]:not([href*="accounts.google."])');
   if (!a) return false;
   a.click();
   return true;
@@ -186,6 +207,14 @@ JS_INFO_TEMPAT = """
   const rating = document.querySelector('div.F7nice span[aria-hidden="true"]');
   const jumlah = document.querySelector('div.F7nice span[aria-label*="ulasan"]');
   const kategori = document.querySelector('button[jsaction*="category"]');
+  // total ulasan: "(1.234)" di samping rating; cadangan: aria-label "1.234 ulasan"
+  let jumlahTeks = jumlah ? (jumlah.innerText.trim() || jumlah.getAttribute('aria-label')) : null;
+  if (!jumlahTeks) {
+    const label = [...document.querySelectorAll('[aria-label]')]
+      .map(e => (e.getAttribute('aria-label') || '').trim())
+      .find(l => /^[\\d.,\\s]+ulasan$/i.test(l));
+    jumlahTeks = label || null;
+  }
   return {
     nama: judul ? judul.innerText.trim() : null,
     alamat: alamat ? alamat.innerText
@@ -194,35 +223,96 @@ JS_INFO_TEMPAT = """
         .replace(/^Alamat:\\s*/i, '')
         .trim() : null,
     rating: rating ? rating.innerText.trim() : null,
-    jumlah_ulasan_teks: jumlah ? jumlah.innerText.trim() : null,
+    jumlah_ulasan_teks: jumlahTeks,
     kategori: kategori ? kategori.innerText.trim() : null,
     url: location.href
   };
 }
 """
 
+#: Kartu ulasan teratas (bukan elemen bersarang ber-data-review-id) yang belum dipanen.
+_JS_KARTU_BARU = """
+  [...document.querySelectorAll('div[data-review-id]')]
+    .filter(k => !k.dataset.rra && !(k.parentElement && k.parentElement.closest('div[data-review-id]')))
+"""
+
+#: Klik "Lainnya" di kartu yang belum dipanen agar teks panjang tidak terpotong.
+JS_BUKA_TEKS_PANJANG = """
+() => {
+  let n = 0;
+  for (const k of""" + _JS_KARTU_BARU + """) {
+    for (const b of k.querySelectorAll('button')) {
+      const label = (b.getAttribute('aria-label') || '').trim();
+      const isi = (b.innerText || '').trim();
+      if (b.classList.contains('w8nwRe') || /^(lihat lainnya|see more)$/i.test(label)
+          || /^(lainnya|more)$/i.test(isi)) {
+        if (b.getAttribute('aria-expanded') === 'true') continue;
+        b.click(); n++;
+      }
+    }
+  }
+  return n;
+}
+"""
+
+#: Panen bertahap: hanya kartu baru, lalu tandai data-rra agar tidak dibaca ulang.
+#:
+#: Proposal subbab 3.1.3: yang diambil hanya teks ulasan, rating bintang, dan
+#: penanda tanggal. Nama penulis, foto profil, tautan profil, ID ulasan Google,
+#: balasan pemilik, dan jumlah suka tidak dibaca. ``urut`` adalah nomor urut
+#: kartu yang diberikan skrip ini sendiri (bukan dari Google) agar kartu yang
+#: sama tidak dipanen dua kali. ``terjemahan`` hanya memeriksa keberadaan
+#: penanda "Diterjemahkan oleh Google" untuk kriteria inklusi berbahasa Indonesia.
 JS_AMBIL_ULASAN = """
 () => {
-  return [...document.querySelectorAll('div[data-review-id]')].map(k => {
-    const penulis = k.querySelector('.d4r55');
+  window.__rraUrut = window.__rraUrut || 0;
+  const PENANDA = /^(diterjemahkan oleh google|translated by google)/i;
+  const PEMILIK = /^((respons|tanggapan|balasan) dari pemilik|response from the owner)/i;
+  return (""" + _JS_KARTU_BARU + """).map(k => {
     const ratingEl = k.querySelector('span[role="img"][aria-label]');
-    const teksEl = k.querySelector('.wiI7pd') || k.querySelector('.MyEned span');
+    // Balasan pemilik memakai kelas teks yang sama dengan ulasan. Bila pelanggan tidak
+    // menulis teks, elemen pertama justru milik balasan, jadi blok balasan dilewati.
+    const balasan = [...k.querySelectorAll('.CDe7pd')];
+    for (const e of k.querySelectorAll('span, div')) {
+      if (e.children.length || !PEMILIK.test((e.textContent || '').trim())) continue;
+      let blok = e.parentElement;
+      while (blok && blok !== k && !blok.querySelector('.wiI7pd')) blok = blok.parentElement;
+      if (blok && blok !== k) balasan.push(blok);
+    }
+    const teksEl = [...k.querySelectorAll('.wiI7pd'), ...k.querySelectorAll('.MyEned span')]
+      .find(e => !balasan.some(b => b.contains(e)));
     const tgl = k.querySelector('span.rsqaWe');
-    const suka = k.querySelector('button[aria-label*="Suka"], span[aria-label*="Suka"]');
-    const resp = k.querySelector('.CDe7pd .wiI7pd');
+    const terjemahan = [...k.querySelectorAll('span, div, button')]
+      .some(e => e.children.length === 0 && PENANDA.test((e.textContent || '').trim()));
+    window.__rraUrut += 1;
+    k.dataset.rra = String(window.__rraUrut);
     return {
-      review_id: k.getAttribute('data-review-id'),
-      penulis: penulis ? penulis.innerText.trim() : '',
+      urut: window.__rraUrut,
       rating_label: ratingEl ? ratingEl.getAttribute('aria-label') : '',
       tanggal_teks: tgl ? tgl.innerText.trim() : '',
       teks: teksEl ? teksEl.innerText.replace(/\\n+/g, ' ').trim() : '',
-      respons_pemilik: resp ? resp.innerText.replace(/\\n+/g, ' ').trim() : '',
-      suka_teks: suka ? (suka.getAttribute('aria-label') || suka.innerText || '').trim() : '',
-      local_guide: /\\.Local Guide/i.test(k.innerText) ? 1 : 0
+      terjemahan: terjemahan ? 1 : 0
     };
   });
 }
 """
+
+
+def kunci_isi(item: dict) -> tuple:
+    """Kunci identitas ulasan tanpa ID Google: teks, rating, dan penanda tanggal.
+
+    Ulasan tanpa teks tidak dapat dibedakan dari isinya, sehingga memakai
+    nomor urut kartu; ulasan semacam itu tidak dipakai analisis (tanpa_teks).
+    """
+    teks = (item.get("teks") or "").strip()
+    if not teks:
+        return ("#", item.get("urut"))
+    return (teks, item.get("rating_label") or "", item.get("tanggal_teks") or "")
+
+
+def kode_acak() -> str:
+    """Kode ulasan acak (proposal subbab 3.1.3), tidak dapat ditelusuri ke Google."""
+    return "u" + secrets.token_hex(8)
 
 JS_SCROLLER = """
 () => {
@@ -358,6 +448,35 @@ def buka_browser(pw, args):
 
 
 COOKIE_LOGIN = {"SID", "SAPISID", "__Secure-1PSID", "__Secure-3PSID"}
+MAPS_URL = "https://www.google.com/maps?hl=id&gl=ID"
+
+#: Halaman akun Google (mis. "Pilih akun") yang menggantikan Maps saat sesi minta dipilih ulang.
+JS_HALAMAN_AKUN = """
+() => /^(pilih akun|choose an account|login|masuk|sign in)$/i
+        .test(((document.querySelector('h1') || {}).innerText || '').trim())
+"""
+
+
+def di_halaman_akun(page) -> bool:
+    """Benar bila halaman yang tampil adalah halaman akun Google, bukan Maps.
+
+    Cookie login bisa tetap ada sementara Google meminta "Pilih akun"; tanpa
+    pemeriksaan ini scraper menghabiskan restoran berikutnya dengan 0 ulasan.
+    """
+    try:
+        if "accounts.google.com" in (page.url or ""):
+            return True
+        return bool(page.evaluate(JS_HALAMAN_AKUN))
+    except Exception:
+        return False
+
+
+def buka_maps_cek_akun(page) -> bool:
+    """Buka beranda Maps; benar bila Maps tampil normal (bukan halaman akun)."""
+    with contextlib.suppress(PWTimeout):
+        page.goto(MAPS_URL, wait_until="domcontentloaded", timeout=45000)
+    page.wait_for_timeout(2500)
+    return not di_halaman_akun(page)
 
 
 def sudah_login(ctx, page=None) -> bool:
@@ -380,7 +499,7 @@ def sudah_login(ctx, page=None) -> bool:
 def tab_ulasan(page) -> bool:
     """Aktifkan tab Ulasan; tunggu elemennya muncul, lalu coba tombol 'Ulasan untuk ...'."""
     try:
-        page.wait_for_selector('[role="tab"], a[href*="/maps/place/"]', timeout=15000)
+        page.wait_for_selector('[role="tab"], a[href*="/maps/place/"]:not([href*="accounts.google."])', timeout=15000)
     except PWTimeout:
         pass
     for _ in range(4):
@@ -453,55 +572,117 @@ def sortir_terbaru(page, verbose: bool = True) -> bool:
 
 
 def panen(page) -> list[dict]:
+    """Kartu baru saja; tombol "Lainnya" diklik lebih dulu agar teks utuh."""
     try:
+        if page.evaluate(JS_BUKA_TEKS_PANJANG):
+            page.wait_for_timeout(450)
         return page.evaluate(JS_AMBIL_ULASAN) or []
     except Exception:
         return []
 
 
-def kumpulkan(page, target: int, max_scroll: int, verbose: bool = True):
-    """Gulir panel ulasan dengan roda mouse sampai target/macet.
+def kumpulkan(page, *, sampai_tahun: int, maks_kartu: int, max_scroll: int,
+              target: int | None = None, hari_ini: date | None = None,
+              jumlah_google: int | None = None, simpan_antara=None, tiap: int = 500,
+              jeda: tuple[float, float] = (1.1, 1.8), verbose: bool = True):
+    """Gulir panel ulasan dengan roda mouse sesuai aturan berhenti BAB III.
 
-    Google Maps hanya memuat batch ulasan berikutnya (20 kartu) bila menerima
-    event wheel asli di atas panel; menyetel scrollTop / window.scrollBy tidak
-    memicu pemuatan.
+    Google Maps hanya memuat batch ulasan berikutnya bila menerima event wheel
+    asli di atas panel; menyetel scrollTop / window.scrollBy tidak memicu
+    pemuatan. Semua kartu disimpan, termasuk yang tanpa teks.
+
+    Berhenti (``stat["berhenti"]``):
+      target          ``target`` ulasan berteks tercapai (mode --pilot)
+      batas_tahun     20 ulasan beruntun bertanggal sebelum ``sampai_tahun``
+      batas_pengaman  ``maks_kartu`` kartu atau ``max_scroll`` gulir tercapai
+      habis / macet   tidak ada kartu baru; "macet" bila masih jauh di bawah
+                      ``jumlah_google`` (total ulasan yang ditampilkan Google)
     """
+    hari_ini = hari_ini or datetime.now(timezone.utc).date()
     kumpulan: dict[str, dict] = {}
+    tanggal: list[date | None] = []
+    sejak_simpan = 0
 
-    def serap() -> None:
+    def serap() -> int:
+        baru = 0
         for item in panen(page):
-            rid = item.get("review_id")
-            if rid and item.get("teks") and rid not in kumpulan:
-                kumpulan[rid] = item
+            kunci = kunci_isi(item)
+            if kunci not in kumpulan:
+                kumpulan[kunci] = item
+                tanggal.append(parse_date(item.get("tanggal_teks", ""), hari_ini)[0])
+                baru += 1
+        return baru
+
+    def berteks() -> int:
+        return sum(1 for r in kumpulan.values() if (r.get("teks") or "").strip())
+
+    def stat(gulir: int, berhenti: str | None) -> dict:
+        terbaca = [t for t in tanggal if t is not None]
+        return {"gulir": gulir, "kartu": len(kumpulan), "berteks": berteks(),
+                "tanggal_tertua": min(terbaca).isoformat() if terbaca else None,
+                "berhenti": berhenti, "macet": berhenti in {"habis", "macet"}}
+
+    def alasan(gulir: int, macet: int) -> str | None:
+        if target and berteks() >= target:
+            return "target"
+        if lewat_batas_tahun(tanggal, sampai_tahun):
+            return "batas_tahun"
+        if len(kumpulan) >= maks_kartu or gulir >= max_scroll:
+            return "batas_pengaman"
+        if macet >= 6:              # ~10 detik tanpa kartu baru -> daftar habis
+            return alasan_berhenti_habis(len(kumpulan), jumlah_google)
+        return None
 
     serap()
     kotak = page.evaluate(JS_SCROLLER)
     if not kotak:
-        return list(kumpulan.values()), {"gulir": 0, "macet": True, "sebab": "panel_tidak_ada"}
+        return list(kumpulan.values()), {**stat(0, "panel_tidak_ada"), "sebab": "panel_tidak_ada"}
     page.mouse.move(kotak["x"], kotak["y"])
 
     macet = 0
     gulir = 0
-    while len(kumpulan) < target and gulir < max_scroll:
+    berhenti = alasan(gulir, macet)
+    while berhenti is None:
         gulir += 1
-        sebelum = len(kumpulan)
         page.mouse.wheel(0, 1900)
-        page.wait_for_timeout(int(random.uniform(1100, 1800)))
-        serap()
-        if verbose and gulir % 5 == 0:
-            print(f"      gulir {gulir}: {len(kumpulan)} ulasan", flush=True)
-        if len(kumpulan) == sebelum:
-            macet += 1
-            if macet >= 6:          # ~10 detik tanpa kartu baru -> anggap habis
-                break
-        else:
+        page.wait_for_timeout(int(random.uniform(*jeda) * 1000))
+        baru = serap()
+        sejak_simpan += baru
+        if baru:
             macet = 0
-    return list(kumpulan.values()), {"gulir": gulir, "macet": macet >= 6}
+        else:
+            macet += 1
+            if macet == 3:          # pancing pemuatan ulang: naik sedikit lalu turun
+                page.mouse.wheel(0, -700)
+                page.wait_for_timeout(int(random.uniform(*jeda) * 1000))
+        if verbose and gulir % 25 == 0:
+            st = stat(gulir, None)
+            print(f"      gulir {gulir}: {st['kartu']} kartu, {st['berteks']} berteks, "
+                  f"tertua {st['tanggal_tertua']}", flush=True)
+        if simpan_antara and sejak_simpan >= tiap:
+            simpan_antara(list(kumpulan.values()), stat(gulir, None))
+            sejak_simpan = 0
+        berhenti = alasan(gulir, macet)
+    if verbose:
+        print(f"      berhenti: {berhenti} ({len(kumpulan)} kartu, {gulir} gulir)", flush=True)
+    return list(kumpulan.values()), stat(gulir, berhenti)
 
 
 # -------------------------------------------------------------- per restoran ---
-def ambil_restoran(page, row: dict, target: int, max_scroll: int) -> dict:
+def cek_tempat(row: dict, nama_maps: str | None) -> dict:
+    """Bandingkan judul tempat di Maps dengan ``nama_maps`` terverifikasi (atau ``nama``)."""
+    acuan = (row.get("nama_maps") or "").strip() or row.get("nama", "")
+    skor = kecocokan_nama(acuan, nama_maps)
+    return {"acuan": acuan, "nama_maps": nama_maps, "skor": skor, "cocok": skor >= AMBANG_COCOK}
+
+
+def ambil_restoran(page, row: dict, aturan: dict, simpan_antara=None) -> dict:
+    """Satu restoran. ``aturan``: sampai_tahun, maks_kartu, max_scroll, target (opsional),
+    izinkan_kueri (bawaan salah: tempat harus disematkan lewat kolom ``url``)."""
     kode = row["kode"]
+    if not (row.get("url") or "").strip().startswith("http") and not aturan.get("izinkan_kueri"):
+        print(f"  [{kode}] dilewati: kolom url belum diisi (jalankan resolve_tempat.py)", flush=True)
+        return {"kode": kode, "status": "url_belum_diverifikasi", "jumlah": 0, "data": [], "info": {}}
     kueri = (row.get("url") or "").strip() or row["query"]
     url = kueri if kueri.startswith("http") else (
         "https://www.google.com/maps/search/?api=1&query="
@@ -512,6 +693,8 @@ def ambil_restoran(page, row: dict, target: int, max_scroll: int) -> dict:
     page.wait_for_timeout(random.randint(2600, 3600))
 
     for percobaan in range(1, 4):
+        if di_halaman_akun(page):
+            break
         status = page.evaluate(JS_STATUS_HALAMAN) or {}
         judul = (status.get("h1") or "").strip().lower()
         di_daftar = bool(status.get("hasil")) or judul in {"hasil", "results"}
@@ -532,29 +715,75 @@ def ambil_restoran(page, row: dict, target: int, max_scroll: int) -> dict:
         page.reload(wait_until="domcontentloaded", timeout=60000)
         page.wait_for_timeout(3200)
 
+    if di_halaman_akun(page):
+        print("      Google menampilkan halaman akun (\"Pilih akun\"), bukan Maps", flush=True)
+        return {"kode": kode, "status": "perlu_login", "jumlah": 0, "data": [],
+                "info": {"nama": None, "halaman": "akun", "url": page.url}}
     info = page.evaluate(JS_INFO_TEMPAT) or {}
     if not info.get("nama"):
         try:
             info["nama"] = (page.evaluate(JS_STATUS_HALAMAN) or {}).get("h1", "")
         except Exception:
             pass
+    tempat = cek_tempat(row, info.get("nama"))
+    info["kecocokan"] = tempat
+    if not tempat["cocok"]:
+        print(f"      tempat TIDAK cocok: Maps \"{tempat['nama_maps']}\" vs \"{tempat['acuan']}\" "
+              f"(skor {tempat['skor']:.2f}); ulasan tidak diambil", flush=True)
+        return {"kode": kode, "status": "tempat_tidak_cocok", "jumlah": 0, "data": [], "info": info}
     if not tab_ulasan(page):
         return {"kode": kode, "status": "tab_ulasan_gagal", "jumlah": 0, "data": [], "info": info}
 
-    sortir_terbaru(page)
+    terurut = sortir_terbaru(page)
     siap = siapkan_daftar(page)
+    siap["sortir_terbaru"] = terurut
     if siap["perlu_login"]:
-        data, stat = kumpulkan(page, target=min(target, 10), max_scroll=3, verbose=False)
+        data, stat = kumpulkan(page, sampai_tahun=aturan["sampai_tahun"], maks_kartu=10,
+                               max_scroll=3, verbose=False)
         return {"kode": kode, "status": "perlu_login", "jumlah": len(data), "data": data,
                 "info": info, "stat": stat, "siap": siap}
 
-    data, stat = kumpulkan(page, target=target, max_scroll=max_scroll)
-    status = "ok" if len(data) >= target else ("kurang" if data else "kosong")
-    return {"kode": kode, "status": status, "jumlah": len(data), "data": data,
-            "info": info, "stat": stat, "siap": siap}
+    antara = None
+    if simpan_antara:
+        def antara(data, stat):
+            simpan_antara({"kode": kode, "status": "berjalan", "jumlah": len(data), "data": data,
+                           "info": info, "stat": stat, "siap": siap})
+    def ambil():
+        return kumpulkan(page, sampai_tahun=aturan["sampai_tahun"],
+                         maks_kartu=aturan["maks_kartu"], max_scroll=aturan["max_scroll"],
+                         target=aturan.get("target"),
+                         jumlah_google=jumlah_dari_teks(info.get("jumlah_ulasan_teks")),
+                         simpan_antara=antara)
+
+    data, stat = ambil()
+    if stat.get("berhenti") == "macet" and len(data) < 50:
+        # daftar sering tertahan di 10 kartu pertama: muat ulang tempat lalu ulangi sekali
+        print(f"      macet di {len(data)} kartu; muat ulang dan ulangi sekali", flush=True)
+        page.reload(wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_timeout(random.randint(3200, 4200))
+        if tab_ulasan(page):
+            terurut = sortir_terbaru(page)
+            siap["sortir_terbaru"] = terurut
+            siap["diulang"] = True
+            data2, stat2 = ambil()
+            if len(data2) >= len(data):
+                data, stat = data2, stat2
+    return {"kode": kode, "status": status_dari(stat.get("berhenti"), data, terurut),
+            "jumlah": len(data), "data": data, "info": info, "stat": stat, "siap": siap}
 
 
-def tulis_hasil(kode: str, nama: str, hasil: dict, target: int) -> Path:
+def status_dari(berhenti: str | None, data: list, terurut: bool = True) -> str:
+    """ok bila seluruh ulasan dalam rentang terambil; selain itu nama alasannya."""
+    if not data:
+        return "kosong"
+    if not terurut:
+        return "tidak_terurut"      # aturan batas tahun tidak sah tanpa urutan "Terbaru"
+    if berhenti in {"batas_tahun", "habis", "target"}:
+        return "ok"
+    return berhenti or "kurang"
+
+
+def tulis_hasil(kode: str, nama: str, hasil: dict, aturan: dict) -> Path:
     slug = slugify((hasil.get("info") or {}).get("nama") or nama)
     base = RAW_DIR / f"{kode}_hasil"           # kanonik, stabil lintas run
     berkas_lama = sorted(RAW_DIR.glob(f"{kode}_*.jsonl"))
@@ -575,8 +804,7 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, target: int) -> Path:
             "kota": hasil.get("kota"),
             "kategori_config": hasil.get("kategori"),
             "peringkat_ke": i,
-            "review_id": r.get("review_id"),
-            "penulis": r.get("penulis"),
+            "review_id": kode_acak(),
             "rating": rating,
             "rating_label": r.get("rating_label"),
             "tanggal_teks": r.get("tanggal_teks"),
@@ -584,14 +812,12 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, target: int) -> Path:
             "tanggal_presisi": presisi,
             "teks": r.get("teks"),
             "teks_normal": normalize_text(r.get("teks") or ""),
-            "respons_pemilik": r.get("respons_pemilik"),
-            "suka_teks": r.get("suka_teks"),
-            "local_guide": r.get("local_guide"),
+            "terjemahan": r.get("terjemahan", 0),
             "sumber_url": (hasil.get("info") or {}).get("url"),
             "diambil_pada": ambil_pada,
         })
 
-    # gabung dengan hasil run sebelumnya (akumulatif, dedup per review_id)
+    # gabung dengan hasil run sebelumnya (akumulatif, dedup per isi ulasan)
     lama = []
     for berkas in berkas_lama:
         with berkas.open(encoding="utf-8") as fh:
@@ -602,27 +828,36 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, target: int) -> Path:
                         lama.append(json.loads(line))
                     except json.JSONDecodeError:
                         pass
-    sudah = {b.get("review_id") for b in lama if b.get("review_id")}
-    gabung = lama + [b for b in baris if b.get("review_id") not in sudah]
+    nama_kini = (hasil.get("info") or {}).get("nama")
+    if nama_kini:                   # jangan campur ulasan dari tempat lain (run tanpa URL)
+        lama = [b for b in lama if not b.get("nama_tempat_maps") or b["nama_tempat_maps"] == nama_kini]
+    # Tanpa ID Google, ulasan yang sama dari run sebelumnya dikenali dari isinya.
+    def kunci_baris(b: dict) -> tuple | None:
+        teks = (b.get("teks") or "").strip()
+        return (teks, b.get("rating"), b.get("tanggal")) if teks else None
+
+    sudah = {kunci_baris(b) for b in lama} - {None}
+    gabung = lama + [b for b in baris if kunci_baris(b) is None or kunci_baris(b) not in sudah]
     for i, b in enumerate(gabung, 1):
         b["peringkat_ke"] = i
     baris = gabung
     hasil["jumlah"] = len(gabung)
-    if len(gabung) >= target:
-        hasil["status"] = "ok"
-    elif len(gabung) and hasil["status"] in {"kosong", "kuran", "kurang"}:
-        hasil["status"] = "kurang"
 
-    with base.with_suffix(".jsonl").open("w", encoding="utf-8") as fh:
-        for b in baris:
-            fh.write(json.dumps(b, ensure_ascii=False) + "\n")
+    if hasil["data"]:               # run gagal (0 kartu) tidak menimpa hasil sebelumnya
+        with base.with_suffix(".jsonl").open("w", encoding="utf-8") as fh:
+            for b in baris:
+                fh.write(json.dumps(b, ensure_ascii=False) + "\n")
 
     meta = {
         "kode": kode,
         "nama_config": nama,
-        "target": target,
+        "aturan": {k: aturan.get(k) for k in ("sampai_tahun", "maks_kartu", "max_scroll", "target")},
         "terkumpul": len(baris),
         "status": hasil["status"],
+        "berhenti": (hasil.get("stat") or {}).get("berhenti"),
+        "kartu": (hasil.get("stat") or {}).get("kartu"),
+        "berteks": (hasil.get("stat") or {}).get("berteks"),
+        "tanggal_tertua": (hasil.get("stat") or {}).get("tanggal_tertua"),
         "info_tempat": hasil.get("info") or {},
         "statistik_gulir": hasil.get("stat") or {},
         "siap": hasil.get("siap") or {},
@@ -634,14 +869,30 @@ def tulis_hasil(kode: str, nama: str, hasil: dict, target: int) -> Path:
 
 
 # --------------------------------------------------------------------- main ---
+def aturan_config() -> tuple[int, int]:
+    """(tahun awal rentang, batas pengaman kartu) dari config/default.yaml."""
+    from rra.config import Config
+    cfg = Config.load(root=ROOT)
+    rentang = cfg.get("sampling.rentang_tahun", [2021, 2026])
+    return int(rentang[0]), int(cfg.get("sampling.pengaman_kartu", 3000))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Scraper ulasan Google Maps (Playwright)")
     ap.add_argument("--config", default=str(CONFIG))
-    ap.add_argument("--target", type=int, default=400, help="ulasan per restoran")
-    ap.add_argument("--max-scroll", type=int, default=120)
+    rentang, pengaman = aturan_config()
+    ap.add_argument("--sampai-tahun", type=int, default=rentang,
+                    help=f"berhenti setelah ulasan sebelum tahun ini muncul (bawaan {rentang})")
+    ap.add_argument("--maks-kartu", type=int, default=pengaman,
+                    help=f"batas pengaman kartu ulasan per restoran (bawaan {pengaman})")
+    ap.add_argument("--target", type=int, default=None,
+                    help="berhenti setelah N ulasan berteks (bawaan: tidak ada, pakai aturan tahun)")
+    ap.add_argument("--max-scroll", type=int, default=1500, help="batas pengaman jumlah gulir")
+    ap.add_argument("--izinkan-kueri", action="store_true",
+                    help="khusus uji: izinkan restoran tanpa url (cari berdasarkan nama)")
     ap.add_argument("--limit", type=int, default=None, help="batasi jumlah restoran")
     ap.add_argument("--only", default=None, help="kode restoran, mis. r01,r04")
-    ap.add_argument("--pilot", action="store_true", help="2 restoran x 60 ulasan")
+    ap.add_argument("--pilot", action="store_true", help="2 restoran x 60 ulasan berteks")
     ap.add_argument("--login", action="store_true",
                     help="buka jendela untuk login manual, lalu keluar")
     ap.add_argument("--login-wait", type=int, default=300,
@@ -656,7 +907,9 @@ def main() -> int:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
 
-    target = 60 if args.pilot else args.target
+    aturan = {"sampai_tahun": args.sampai_tahun, "maks_kartu": args.maks_kartu,
+              "max_scroll": args.max_scroll, "target": 60 if args.pilot else args.target,
+              "izinkan_kueri": args.izinkan_kueri or args.pilot}
     only = {s.strip() for s in args.only.split(",")} if args.only else None
     limit = 2 if args.pilot else args.limit
     rows = baca_config(Path(args.config), only, limit)
@@ -664,7 +917,7 @@ def main() -> int:
         print("Tidak ada restoran pada config.", file=sys.stderr)
         return 1
 
-    ringkasan = {"mulai": now_iso(), "mode": None, "target_per_restoran": target,
+    ringkasan = {"mulai": now_iso(), "mode": None, "aturan": aturan,
                  "restoran": [], "status": "berjalan"}
     kode_keluar = 0
 
@@ -696,16 +949,25 @@ def main() -> int:
                 ok = False
             if ok:
                 try:
-                    page.goto("https://www.google.com/maps?hl=id&gl=ID",
-                              wait_until="domcontentloaded", timeout=45000)
-                    page.wait_for_timeout(2500)
-                except Exception:
-                    pass
-                print("Login terdeteksi. Sesi tersimpan pada profil "
+                    if not buka_maps_cek_akun(page):
+                        print(">>> Google meminta PILIH AKUN: klik akun Anda di jendela itu.",
+                              flush=True)
+                        ok = False
+                        while time.time() < batas + 120:
+                            page.wait_for_timeout(2500)
+                            if not di_halaman_akun(page) and buka_maps_cek_akun(page):
+                                ok = True
+                                break
+                except Exception as exc:
+                    print(f"Jendela ditutup sebelum akun dipilih ({type(exc).__name__}).",
+                          flush=True)
+                    ok = False
+            if ok:
+                print("Login terdeteksi dan Google Maps terbuka normal. Sesi tersimpan pada profil "
                       f"{Path(args.profile).name}/", flush=True)
             else:
-                print("Login belum terdeteksi (timeout). Jalankan --login lagi.",
-                      flush=True)
+                print("Login belum selesai (belum login atau akun belum dipilih). "
+                      "Jalankan --login lagi.", flush=True)
             try:
                 ctx.close()
             except Exception:
@@ -715,14 +977,24 @@ def main() -> int:
         if not sudah_login(ctx, page):
             print("PERINGATAN: sesi belum login — Google membatasi 10 ulasan per tempat.",
                   flush=True)
+        if not buka_maps_cek_akun(page):
+            print("\nGoogle menampilkan halaman akun (\"Pilih akun\"), bukan Maps.\n"
+                  "Jalankan `--login`, pilih akun sampai Maps terbuka, lalu ulangi run ini.",
+                  flush=True)
+            ringkasan["status"] = "butuh_login"
+            kode_keluar = 3
+            rows = []
 
         for i, row in enumerate(rows, 1):
             print(f"\n({i}/{len(rows)}) {row['kode']} — {row['nama']}", flush=True)
             hasil = None
             for percobaan in range(1, 4):
                 try:
-                    hasil = ambil_restoran(page, row, target=target,
-                                           max_scroll=args.max_scroll)
+                    hasil = ambil_restoran(
+                        page, row, aturan,
+                        simpan_antara=lambda h, r=row: tulis_hasil(
+                            r["kode"], r["nama"], {**h, "kota": r.get("kota"),
+                                                   "kategori": r.get("kategori")}, aturan))
                     break
                 except Exception as exc:  # noqa: BLE001
                     jenis = type(exc).__name__
@@ -750,19 +1022,20 @@ def main() -> int:
                         break
             hasil["kota"] = row.get("kota")
             hasil["kategori"] = row.get("kategori")
-            path = tulis_hasil(row["kode"], row["nama"], hasil, target)
-            print(f"      status={hasil['status']} jumlah={hasil['jumlah']} -> {path.name}",
-                  flush=True)
+            path = tulis_hasil(row["kode"], row["nama"], hasil, aturan)
+            berhenti = (hasil.get("stat") or {}).get("berhenti")
+            print(f"      status={hasil['status']} berhenti={berhenti} "
+                  f"jumlah={hasil['jumlah']} -> {path.name}", flush=True)
             ringkasan["restoran"].append({
                 "kode": row["kode"], "nama": row["nama"], "status": hasil["status"],
-                "terkumpul": hasil["jumlah"], "target": target, "berkas": path.name,
+                "berhenti": berhenti, "terkumpul": hasil["jumlah"], "berkas": path.name,
             })
             if hasil["status"] == "perlu_login":
                 kode_keluar = 3
                 ringkasan["status"] = "butuh_login"
-                print("\nDinding login terdeteksi: Google hanya memberi 10 ulasan untuk "
-                      "pengunjung anonim.\nJalankan `--login` sekali, lalu ulangi run ini.",
-                      flush=True)
+                print("\nSesi perlu login: Google menampilkan dinding login atau \"Pilih akun\".\n"
+                      "Jalankan `--login` (pilih akun sampai Maps terbuka), lalu ulangi run ini "
+                      "untuk restoran yang belum selesai.", flush=True)
                 break
             if i < len(rows):
                 jitter(args.jeda, args.jeda + 3)
@@ -785,4 +1058,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from rra.keluaran import pakai_utf8
+
+    pakai_utf8()
     raise SystemExit(main())

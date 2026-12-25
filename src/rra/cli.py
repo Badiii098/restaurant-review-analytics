@@ -5,7 +5,7 @@ Perintah yang tersedia::
     rra sample-data   # buat data contoh berlabel
     rra run           # jalankan alur end-to-end
     rra evaluate      # validasi silang + evaluasi model
-    rra benchmark     # ukur kinerja non-fungsional (KNF-01, KNF-02)
+    rra benchmark     # ukur kinerja non-fungsional (KNF-01)
     rra models        # tampilkan komponen model yang tersedia
     rra explain       # tunjukkan bahan audit peringkat prioritas
     rra sensitivity   # uji sensitivitas bobot prioritas ±10%
@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from rra.config import Config
+from rra.keluaran import pakai_utf8
 from rra.pipeline import PipelineError
 
 
@@ -181,7 +182,6 @@ def cmd_sample_data(args: argparse.Namespace, cfg: Config) -> int:
 
 
 def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
-    from rra.decision.severity import severity_map  # noqa: PLC0415
     from rra.pipeline import Pipeline  # noqa: PLC0415
     from rra.report.report import ReportWriter, coverage_frame  # noqa: PLC0415
     from rra.storage.repository import ResultRepository  # noqa: PLC0415
@@ -208,19 +208,27 @@ def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
         print(f"  {aspect:<12}: {top}")
     print()
 
-    # Simpan ke basis data
+    tanpa_aspek = sum(1 for p in output.predictions if not p.items)
+    print(f"Ulasan tanpa aspek     : {tanpa_aspek} dari {output.n_reviews}")
+    print()
+
+    # Simpan ke basis data (hasil gabungan + peringkat per restoran)
+    from rra.services.tahap import simpan  # noqa: PLC0415
+
     reviews = pipeline.load_reviews()
-    repository = ResultRepository(cfg.path("paths.db_path"))
-    run_id = repository.save_run(
-        model_name=output.model_name,
-        decision=decision,
-        severities=severity_map(reviews),
-        reviews=reviews,
-        timings=output.timings,
-        config=cfg.as_dict(),
-    )
-    repository.save_predictions(run_id, output.predictions)
+    run_id = simpan(cfg, pipeline, output)
+    per_restoran = ResultRepository(cfg.path("paths.db_path")).load_restaurant_priorities(run_id)
+    if per_restoran:
+        print("Prioritas pertama per restoran")
+        print("-" * 78)
+        for baris in per_restoran:
+            if baris["rank"] == 1:
+                print(f"  {baris['restaurant'][:40]:<40} {baris['label']:<12} "
+                      f"skor {baris['priority'] * 100:5.1f} / 100 ({baris['n_reviews']} ulasan)")
+        print()
     print(f"Hasil disimpan pada basis data: {cfg.path('paths.db_path')} (run_id={run_id})")
+    print(f"Angka data Bab IV (korelasi Volume-Keragaman, ulasan tanpa aspek, keluhan bintang 3-5): "
+          f"{cfg.path('paths.reports') / 'temuan_bab4.json'}")
 
     if not args.no_report:
         writer = ReportWriter(cfg.path("paths.reports"))
@@ -235,11 +243,12 @@ def cmd_run(args: argparse.Namespace, cfg: Config) -> int:
 
     if args.save_model:
         model = pipeline.build_model_instance()
-        texts, aspects, sentiments = pipeline.training_arrays(
+        texts, aspects, sentiments, clauses = pipeline.training_arrays(
             pipeline.load_labels(),
             {item.review_id: item.text_clean for item in output.clean_reviews},
+            {item.review_id: item.clauses for item in output.clean_reviews},
         )
-        model.fit(texts, aspects, sentiments)
+        model.fit(texts, aspects, sentiments, clauses=clauses)
         target = cfg.path("paths.artifacts") / f"model_{model.name}.joblib"
         target.parent.mkdir(parents=True, exist_ok=True)
         model.save(target)
@@ -266,16 +275,20 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
 
     from rra.evaluate import cross_validate, evaluate_phrase_quality  # noqa: PLC0415
     from rra.models.registry import build_model  # noqa: PLC0415
-    from rra.pipeline import Pipeline  # noqa: PLC0415
+    from rra.pipeline import Pipeline, sumber_label  # noqa: PLC0415
 
-    folds = args.folds if args.folds is not None else int(cfg.get("evaluation.folds", 10))
+    folds = args.folds if args.folds is not None else int(cfg.get("evaluation.folds", 5))
     pipeline = Pipeline(cfg)
     reviews = pipeline.load_reviews()
     cleaned = pipeline.clean(reviews)
     examples = pipeline.load_labels()
     lookup = {item.review_id: item.text_clean for item in cleaned}
-    texts, aspects, sentiments = pipeline.training_arrays(examples, lookup)
-    print(f"Sampel berlabel: {len(texts)} · lipatan: {folds}")
+    texts, aspects, sentiments, clauses = pipeline.training_arrays(
+        examples, lookup, {item.review_id: item.clauses for item in cleaned})
+    restoran = {item.review_id: item.restaurant or "" for item in cleaned}
+    groups = [restoran[e.review_id] for e in examples if lookup.get(e.review_id)]
+    sumber = sumber_label(cfg)
+    print(f"Sampel berlabel: {len(texts)} · lipatan: {folds} · sumber label: {sumber}")
     print()
 
     names = [str(cfg.get("model.name", "svm"))]
@@ -295,17 +308,36 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
             return build_model(local)
 
         report = cross_validate(build, texts, aspects, sentiments, folds=folds,
-                                seed=int(cfg.get("project.seed", 42)))
+                                seed=int(cfg.get("project.seed", 42)), clauses=clauses,
+                                groups=groups)
+        report["sumber_label"] = sumber
+        report["n_label"] = len(texts)
         results[name] = report
         summary = report["summary"]
         print(f"[{name}] F1-makro aspek     : {summary['aspect_macro_f1_mean']:.4f} "
               f"± {summary['aspect_macro_f1_std']:.4f}")
         print(f"[{name}] F1-makro sentimen  : {summary['sentiment_macro_f1_mean']:.4f} "
               f"± {summary['sentiment_macro_f1_std']:.4f}")
+        for kelas, nilai in (summary.get("sentimen_per_kelas") or {}).items():
+            print(f"[{name}]   kelas {kelas:<8}: F1 {nilai['f1']:.4f} ({nilai['support']} contoh)")
+        pasangan = summary["pasangan_sentimen"]
+        print(f"[{name}] Sentimen dinilai pada {pasangan['dinilai']} dari {pasangan['acuan']} pasangan "
+              f"ulasan-aspek (sisanya aspek tidak terdeteksi)")
+        print(f"[{name}] Akurasi            : aspek {summary['aspect_accuracy_mean']:.4f} · "
+              f"sentimen {summary['sentiment_accuracy_mean']:.4f}")
+        campuran = summary.get("ulasan_campuran") or {}
+        if campuran.get("n_ulasan"):
+            print(f"[{name}] Ulasan campuran ({campuran['n_ulasan']}): F1-makro sentimen "
+                  f"klausa {campuran['macro_f1_masukan_klausa']:.4f} · "
+                  f"seluruh ulasan {campuran['macro_f1_masukan_seluruh_ulasan']:.4f}")
 
         # Ketepatan peringkat frasa keluhan (Precision@K)
+        # hanya untuk data contoh: frasa acuannya sintetis, bukan dari ulasan asli.
         gold_path = cfg.path("paths.reference") / "gold_phrases.json"
-        if gold_path.exists():
+        meta_data = cfg.path("paths.reference") / "dataset_meta.json"
+        contoh = meta_data.exists() and json.loads(
+            meta_data.read_text(encoding="utf-8")).get("data_contoh", False)
+        if gold_path.exists() and contoh:
             gold = json.loads(gold_path.read_text(encoding="utf-8"))
             output = pipeline.run(model=build())
             assert output.decision is not None
@@ -328,7 +360,8 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
         berkas = simpan_iterasi(results[names[0]], args.iterasi, args.catatan,
                                 cfg.path("paths.reports") / "iterasi",
                                 data_contoh=bool(meta.get("data_contoh", False)),
-                                commit=_commit_singkat())
+                                commit=_commit_singkat(), sumber_label=sumber,
+                                n_label=len(texts))
         print(f"Iterasi {args.iterasi} dicatat: {berkas}")
     return 0
 
@@ -356,7 +389,10 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
     from rra.pipeline import Pipeline  # noqa: PLC0415
 
     print(f"Mengukur kinerja non-fungsional ({args.repeat} pengulangan)…")
+    from rra.kinerja import CARA_PEMBERSIHAN, bersihkan_cache, lingkungan  # noqa: PLC0415
+
     for attempt in range(1, int(args.repeat) + 1):
+        bersihkan_cache()          # proposal Tabel 3.4: cache dibersihkan antar-ulangan
         pipeline = Pipeline(cfg)
         started = time.perf_counter()
         output = pipeline.run()
@@ -374,6 +410,7 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
     inference_values = [row["05_klasifikasi"] for row in rows]
     summary = {
         "n_pengulangan": measured,
+        "cache_dibersihkan": CARA_PEMBERSIHAN,
         "n_ulasan": n_reviews_last,
         "total_detik_rata_rata": round(_stat.mean(elapsed_values), 4),
         "total_detik_sd": round(_stat.stdev(elapsed_values), 4) if len(elapsed_values) > 1 else 0.0,
@@ -389,7 +426,7 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
 
     target = Path(args.out) if args.out else (cfg.path("paths.reports") / "benchmark.json")
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps({"summary": summary, "perulangan": rows},
+    target.write_text(json.dumps({"summary": summary, "lingkungan": lingkungan(), "perulangan": rows},
                                  indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"\nHasil benchmark ditulis: {target}")
     return 0
@@ -476,9 +513,19 @@ def cmd_sensitivity(args: argparse.Namespace, cfg: Config) -> int:
     from rra.decision.sensitivity import weight_sensitivity  # noqa: PLC0415
     from rra.pipeline import Pipeline  # noqa: PLC0415
 
-    output = Pipeline(cfg).run()
+    from rra.decision.per_restoran import keputusan_per_restoran  # noqa: PLC0415
+
+    pipeline = Pipeline(cfg)
+    output = pipeline.run()
     assert output.decision is not None
-    rows = weight_sensitivity(output.decision.stats, cfg.get("decision.weights"), args.delta)
+    bobot_dasar = cfg.get("decision.weights")
+    rows = weight_sensitivity(output.decision.stats, bobot_dasar, args.delta)
+    per_restoran = {
+        nama: weight_sensitivity(keputusan.stats, bobot_dasar, args.delta)
+        for nama, keputusan in keputusan_per_restoran(
+            pipeline.decision_module, pipeline.load_reviews(), output.predictions,
+            clean_text={c.review_id: c.text_clean for c in output.clean_reviews},
+            clauses={c.review_id: c.clauses for c in output.clean_reviews}).items()}
     print(f"Uji sensitivitas bobot ±{args.delta:.0%} ({len(rows)} skenario)")
     print("-" * 70)
     for row in rows:
@@ -486,12 +533,18 @@ def cmd_sensitivity(args: argparse.Namespace, cfg: Config) -> int:
         bobot = " / ".join(f"{row['bobot'][k]:.3f}" for k in ("volume", "severity", "diversity"))
         print(f"  {row['komponen']:<9} {row['arah']}  bobot {bobot}  "
               f"tau {row['tau_kendall']:+.2f}  {status}  {' > '.join(row['peringkat'])}")
+    if per_restoran:
+        print("\nPer restoran (skenario dengan aspek pertama tetap, tau terendah)")
+        for nama, baris in per_restoran.items():
+            print(f"  {nama[:40]:<40} {sum(b['peringkat_1_sama'] for b in baris)}/{len(baris)}  "
+                  f"{min(b['tau_kendall'] for b in baris):+.2f}")
     if args.out:
         target = Path(args.out)
         if not target.is_absolute():
             target = cfg.root / target
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
+        target.write_text(json.dumps({"gabungan": rows, "per_restoran": per_restoran},
+                                     indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"\nHasil ditulis: {target}")
     return 0
 
@@ -520,6 +573,7 @@ _COMMANDS = {
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    pakai_utf8()
     args = _build_parser().parse_args(argv)
     try:
         cfg = _load_config(args)

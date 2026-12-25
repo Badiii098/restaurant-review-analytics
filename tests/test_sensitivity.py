@@ -44,3 +44,19 @@ def test_aspek_dominan_tetap_peringkat_pertama(stats) -> None:
     assert all(row["peringkat_1_sama"] for row in rows)
     assert all(row["peringkat"][0] == "pelayanan" for row in rows)
     assert all(-1.0 <= row["tau_kendall"] <= 1.0 for row in rows)
+
+
+def test_sensitivitas_juga_dihitung_per_restoran(dataset_root) -> None:
+    import json
+
+    from rra.cli import main
+    from rra.config import Config
+    from rra.services import tahap
+
+    assert main(["sensitivity", "--root", str(dataset_root), "--out", "reports/sensitivitas.json"]) == 0
+    isi = json.loads((dataset_root / "reports" / "sensitivitas.json").read_text(encoding="utf-8"))
+    assert len(isi["gabungan"]) == 6
+    assert isi["per_restoran"] and all(len(baris) == 6 for baris in isi["per_restoran"].values())
+    ringkas = tahap.sensitivitas(Config.load(root=dataset_root))["per_restoran"]
+    assert len(ringkas) == len(isi["per_restoran"])
+    assert all(0 <= r["peringkat_1_sama"] <= 6 and -1 <= r["tau_terendah"] <= 1 for r in ringkas)

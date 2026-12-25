@@ -107,3 +107,6 @@ tbody tr:hover { background: var(--hover); }
   .konten { min-width: 0; padding: 20px 16px 48px; }
 }
 @media (min-width: 901px) and (max-width: 1150px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* huruf ρ tidak boleh menjadi "P" (nilai p) karena huruf besar otomatis */
+th.rho { text-transform: none; }

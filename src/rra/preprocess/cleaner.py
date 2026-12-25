@@ -26,9 +26,12 @@ _MENTION_RE = re.compile(r"[@#]\w+")
 _ELONGATION_RE = re.compile(r"(.)\1{2,}")
 _NON_WORD_RE = re.compile(r"[^a-z0-9_\s]")
 _MULTISPACE_RE = re.compile(r"\s+")
+_KATA_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 #: Batas klausa pada teks mentah: tanda baca pemisah dan kata penghubung.
+#: Singkatan penghubung ("tp") ikut memecah klausa karena pemecahan memakai teks mentah.
+_PEMECAH_KLAUSA = CLAUSE_CONNECTORS | {k for k, v in SLANG_MAP.items() if v in CLAUSE_CONNECTORS}
 _CLAUSE_SPLIT_RE = re.compile(
-    r"[.!?,;:()\[\]\"']+|\b(?:" + "|".join(sorted(CLAUSE_CONNECTORS)) + r")\b",
+    r"[.!?,;:()\[\]\"'\n]+|\b(?:" + "|".join(sorted(_PEMECAH_KLAUSA)) + r")\b",
     flags=re.IGNORECASE,
 )
 _EMOJI_RE = re.compile(
@@ -95,6 +98,11 @@ class TextCleaner:
     def _step_mentions(self, text: str) -> str:
         return _MENTION_RE.sub(" ", text)
 
+    def _step_numbers(self, text: str) -> str:
+        # Proposal subbab 2.4: angka dihapus bersama URL, mention, dan tagar,
+        # sebelum konversi emoji.
+        return re.sub(r"\b\d+\b", " ", text)
+
     def _step_emoji(self, text: str) -> str:
         def replace(match: re.Match[str]) -> str:
             return " " + " ".join(EMOJI_MAP.get(ch, "") for ch in match.group()) + " "
@@ -102,17 +110,17 @@ class TextCleaner:
         return _EMOJI_RE.sub(replace, text)
 
     def _step_elongation(self, text: str) -> str:
-        # "enakkkk" -> "enak" ; huruf yang diulang lebih dari dua kali dipangkas
-        return _ELONGATION_RE.sub(r"\1\1", text)
+        # "enakkkk" -> "enak", "ramaaah" -> "ramah": huruf yang diulang tiga kali
+        # atau lebih dipangkas menjadi satu (bahasa Indonesia tidak mengenal
+        # huruf kembar tiga; "maaaf" -> "maf" dipulihkan oleh SLANG_MAP).
+        return _ELONGATION_RE.sub(r"\1", text)
 
     def _step_slang(self, text: str) -> str:
-        return " ".join(SLANG_MAP.get(token, token) for token in text.split())
+        # cocokkan kata tanpa tanda baca yang menempel ("bgt," dan "mantap???")
+        return _KATA_RE.sub(lambda m: SLANG_MAP.get(m.group(), m.group()), text)
 
     def _step_punctuation(self, text: str) -> str:
-        text = _NON_WORD_RE.sub(" ", text)
-        if self.remove_numbers:
-            text = re.sub(r"\b\d+\b", " ", text)
-        return text
+        return _NON_WORD_RE.sub(" ", text)
 
     def _step_negation(self, text: str) -> str:
         """Tempelkan penanda negasi pada kata yang benar-benar dinegasikan.
@@ -158,11 +166,14 @@ class TextCleaner:
                 if target is None:
                     # Tidak ada kata bermakna yang tercakup (mis. negasi di
                     # akhir klausa: "rasanya kurang"). Penanda negasi tetap
-                    # dipertahankan agar makna kalimat tidak hilang.
-                    out.append("tidak")
+                    # dipertahankan apa adanya agar makna kalimat tidak hilang.
+                    out.append(token)
                     index += 1
                     continue
-                out.append(f"tidak_{tokens[target]}")
+                # Proposal subbab 2.4: penanda ditempelkan apa adanya pada kata
+                # bermakna terdekat ("tidak enak" -> "tidak_enak",
+                # "kurang enak" -> "kurang_enak").
+                out.append(f"{token}_{tokens[target]}")
                 index = target + 1
                 continue
             out.append(token)
@@ -176,7 +187,8 @@ class TextCleaner:
             if "_" in token:
                 kept.append(token)
                 continue
-            if token in STOPWORDS:
+            # penghubung sudah dipakai sebagai batas negasi; tidak dibawa ke fitur
+            if token in STOPWORDS or token in CLAUSE_CONNECTORS:
                 continue
             if len(token) < self.min_token_length:
                 continue
@@ -194,6 +206,7 @@ class TextCleaner:
             ("01_lowercase", self.lowercase, "_step_lowercase"),
             ("02_url", self.remove_urls, "_step_urls"),
             ("03_mention_hashtag", self.remove_mentions_hashtags, "_step_mentions"),
+            ("03b_angka", self.remove_numbers, "_step_numbers"),
             ("04_emoji", self.convert_emoji, "_step_emoji"),
             ("05_elongasi", self.collapse_elongation, "_step_elongation"),
             ("06_slang", self.normalize_slang, "_step_slang"),
@@ -221,6 +234,8 @@ class TextCleaner:
             text = self._step_urls(text)
         if self.remove_mentions_hashtags:
             text = self._step_mentions(text)
+        if self.remove_numbers:
+            text = self._step_numbers(text)
         if self.convert_emoji:
             text = self._step_emoji(text)
         if self.collapse_elongation:

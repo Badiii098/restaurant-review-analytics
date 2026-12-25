@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # --------------------------------------------------------------------------- #
-# Taksonomi tetap (lihat Sub-bab 2.1.6 — kerangka DINESERV)
+# Taksonomi tetap (proposal subbab 2.2: lima aspek layanan)
 # --------------------------------------------------------------------------- #
 
 ASPECTS: tuple[str, ...] = ("makanan", "pelayanan", "harga", "suasana", "fasilitas")
@@ -149,6 +149,21 @@ class ComplaintPhrase:
     example_review_ids: tuple[str, ...] = ()
 
 
+@dataclass(slots=True)
+class AspectStat:
+    """Bahan mentah penghitungan prioritas untuk satu aspek (Gambar 3.9: keluhan, keparahan, frasa)."""
+
+    aspect: str
+    n_total: int = 0
+    n_negative: int = 0
+    severities: list[float] = field(default_factory=list)
+    n_phrases: int = 0
+
+    @property
+    def mean_severity(self) -> float:
+        return round(sum(self.severities) / len(self.severities), 6) if self.severities else 0.0
+
+
 @dataclass(slots=True, frozen=True)
 class AspectPriority:
     """Skor prioritas satu aspek beserta komponen pembentuknya.
@@ -166,6 +181,9 @@ class AspectPriority:
     diversity: float
     n_negative: int
     n_total: int
+    #: Nilai mentah Keragaman: jumlah frasa keluhan unik (frekuensi >= 3) sebelum
+    #: normalisasi min-max (proposal subbab 2.7: nilai mentah komponen disimpan).
+    n_phrases: int = 0
 
     def explain(self, weights: dict[str, float]) -> str:
         return (

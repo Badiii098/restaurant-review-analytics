@@ -243,3 +243,134 @@ def test_low_frequency_phrases_are_filtered(extractor: ComplaintPhraseExtractor)
 
 def test_empty_input_yields_empty_result(extractor: ComplaintPhraseExtractor) -> None:
     assert extractor.extract_all({"makanan": []})["makanan"] == []
+
+
+# --- Prioritas per restoran (iterasi 1) -----------------------------------------
+
+from rra.contracts import AspectSentiment, Prediction  # noqa: E402
+from rra.decision.module import DecisionModule  # noqa: E402
+from rra.decision.per_restoran import keputusan_per_restoran  # noqa: E402
+
+
+def _ulasan_restoran() -> tuple[list[RawReview], list[Prediction], dict[str, str]]:
+    ulasan, prediksi, teks = [], [], {}
+    pola = [("Sate A", "pelayanan", 1.0, "pelayan lama sekali tidak ramah", 6),
+            ("Sate A", "makanan", 3.0, "nasi agak dingin", 1),
+            ("Bakmi B", "harga", 2.0, "harga mahal porsi kecil", 6),
+            ("Bakmi B", "fasilitas", 4.0, "parkir sempit", 1),
+            ("", "suasana", 1.0, "berisik sekali", 3)]
+    for restoran, aspek, rating, kalimat, n in pola:
+        for i in range(n):
+            rid = f"{restoran or 'x'}-{aspek}-{i}"
+            ulasan.append(RawReview(review_id=rid, text=kalimat, rating=rating, restaurant=restoran or None))
+            prediksi.append(Prediction(review_id=rid, items=[AspectSentiment(aspek, "negatif", 0.9)]))
+            teks[rid] = kalimat
+    return ulasan, prediksi, teks
+
+
+def test_peringkat_per_restoran_mengikuti_keluhan_restoran_itu() -> None:
+    ulasan, prediksi, teks = _ulasan_restoran()
+    hasil = keputusan_per_restoran(DecisionModule(), ulasan, prediksi, clean_text=teks)
+    assert list(hasil) == ["Bakmi B", "Sate A"]          # ulasan tanpa restoran tidak dikelompokkan
+    assert hasil["Sate A"].priorities[0].aspect == "pelayanan"
+    assert hasil["Bakmi B"].priorities[0].aspect == "harga"
+    assert hasil["Sate A"].n_reviews == 7 and hasil["Bakmi B"].n_reviews == 7
+
+
+def test_skor_per_restoran_memakai_rumus_dan_rentang_yang_sama() -> None:
+    ulasan, prediksi, teks = _ulasan_restoran()
+    for keputusan in keputusan_per_restoran(DecisionModule(), ulasan, prediksi, clean_text=teks).values():
+        assert [p.rank for p in keputusan.priorities] == [1, 2, 3, 4, 5]
+        for p in keputusan.priorities:
+            assert 0.0 <= p.priority <= 1.0
+            assert p.priority == pytest.approx(0.4 * p.volume + 0.4 * p.severity + 0.2 * p.diversity,
+                                               abs=1e-6)
+        assert keputusan.priorities[0].volume == 1.0   # min-max di dalam restoran
+
+
+def test_hanya_klausa_bernada_keluhan_yang_menjadi_frasa(extractor: ComplaintPhraseExtractor) -> None:
+    """Proposal subbab 2.7: tanpa klausa keluhan, aspek tidak memiliki frasa (tanpa jaring pengaman)."""
+    docs = {"suasana": [(f"R{i}", ["suasana nyaman", "tempatnya adem"]) for i in range(5)]}
+    assert extractor.extract_all(docs)["suasana"] == []
+    assert extractor.candidate_count("suasana") == 0
+
+
+def test_aturan_rekomendasi_dibaca_dari_berkas() -> None:
+    """Proposal subbab 2.7: aturan rekomendasi disimpan sebagai berkas aturan yang dapat dibaca."""
+    from rra.decision.rules import BERKAS_ATURAN, FALLBACK, RULES, muat_aturan
+
+    assert BERKAS_ATURAN.name == "aturan_rekomendasi.yaml" and BERKAS_ATURAN.exists()
+    assert muat_aturan() == (RULES, FALLBACK)
+    assert set(RULES) == set(FALLBACK) == {"makanan", "pelayanan", "harga", "suasana", "fasilitas"}
+
+
+def test_keluaran_modul_keputusan_divalidasi_terhadap_kontrak() -> None:
+    """Proposal subbab 2.8: kontrak divalidasi pada keluaran modul keputusan."""
+    from dataclasses import replace
+
+    from rra.contracts import ASPECTS, AspectPriority
+    from rra.decision.module import DecisionOutput, validasi_keluaran
+    from rra.models.base import ContractViolation
+
+    bobot = {"volume": 0.4, "severity": 0.4, "diversity": 0.2}
+    sah = [AspectPriority(aspect=a, label=a, rank=i, priority=0.5, volume=0.5, severity=0.5,
+                          diversity=0.5, n_negative=1, n_total=2) for i, a in enumerate(ASPECTS, 1)]
+    validasi_keluaran(DecisionOutput(priorities=sah, weights=bobot))
+    with pytest.raises(ContractViolation):
+        validasi_keluaran(DecisionOutput(priorities=sah[:4], weights=bobot))
+    with pytest.raises(ContractViolation):
+        validasi_keluaran(DecisionOutput(priorities=[replace(sah[0], priority=1.5), *sah[1:]],
+                                         weights=bobot))
+    with pytest.raises(ContractViolation):
+        validasi_keluaran(DecisionOutput(priorities=sah, weights={"volume": 1.0}))
+
+
+# --------------------------------------------------------------------------- #
+# Perilaku yang dijanjikan naskah proposal
+# --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- #
+# Subbab 2.7: aturan rekomendasi mengikuti frasa pemicunya
+# --------------------------------------------------------------------------- #
+@pytest.mark.kasus("U-06")
+@pytest.mark.parametrize(("aspek", "frasa", "kata"), [
+    ("fasilitas", "tempat duduknya sempit", "tempat duduk"),
+    ("fasilitas", "parkir sempit", "parkir"),
+    ("fasilitas", "toilet kotor", "toilet"),
+    ("fasilitas", "meja kotor", "meja"),
+    ("fasilitas", "sempit", "tempat duduk"),
+    ("makanan", "tidak enak", "bumbu"),
+])
+def test_tindakan_sesuai_frasa_pemicu(aspek: str, frasa: str, kata: str) -> None:
+    from rra.decision.rules import recommend_action
+
+    assert kata in recommend_action(aspek, frasa)
+
+
+@pytest.mark.kasus("U-05")
+@pytest.mark.parametrize("teks", [
+    "hambar", "porsi kecil", "makanannya dingin", "lambat", "lupa pesanan", "cuek", "mahal",
+    "berisik", "gerah", "parkir susah", "toilet kotor", "wifi lambat", "nunggu lama",
+    "antrean parkir panjang", "pelayanannya lelet",
+])
+def test_keluhan_pada_panduan_dikenali_leksikon(teks: str) -> None:
+    from rra.decision.polarity import is_complaint_clause
+    from rra.preprocess.cleaner import TextCleaner
+
+    assert is_complaint_clause(TextCleaner().clean(teks))
+
+
+@pytest.mark.kasus("U-05")
+def test_leksikon_diperiksa_terhadap_label() -> None:
+    from rra.analysis.leksikon import periksa_leksikon
+    from rra.contracts import TrainingExample
+
+    contoh = [TrainingExample("a", "", ("fasilitas",), {"fasilitas": "negatif"}),
+              TrainingExample("b", "", ("makanan",), {"makanan": "negatif"}),
+              TrainingExample("c", "", ("makanan",), {"makanan": "positif"}),
+              TrainingExample("d", "", ("harga",), {"harga": "negatif"})]
+    hasil = periksa_leksikon(contoh, {"a": ["parkir susah"], "b": ["makanan begitulah"],
+                                      "c": ["makanan enak"], "d": ["lumayan"]})
+    assert (hasil["label_negatif"], hasil["negatif_tertangkap"]) == (2, 0.5)
+    assert hasil["positif_salah_tertangkap"] == 0.0
+    assert hasil["tanpa_klausa_penanda"] == 1
+    assert hasil["klausa_terlewat"] == ["makanan begitulah"]

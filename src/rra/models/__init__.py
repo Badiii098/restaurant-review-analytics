@@ -4,8 +4,7 @@ Lapisan ini adalah satu-satunya bagian sistem yang bergantung pada
 pustaka pembelajaran mesin. Seluruh lapisan lain hanya mengenal
 :class:`rra.models.base.AspectSentimentModel`, bukan implementasinya.
 
-Karena itu, mengganti algoritma cukup dengan mengubah ``model.name``
-pada berkas konfigurasi.
+Penelitian memakai satu komponen: TF-IDF dengan SVM linear.
 """
 
 from rra.models.base import AspectSentimentModel  # noqa: F401

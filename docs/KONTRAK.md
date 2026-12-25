@@ -74,6 +74,18 @@ Frasa keluhan dominan pada satu aspek.
 | `score` | `float` | wajib |
 | `example_review_ids` | `tuple[str, ...]` | () |
 
+## AspectStat
+
+Bahan mentah penghitungan prioritas untuk satu aspek (Gambar 3.9: keluhan, keparahan, frasa).
+
+| Bidang | Tipe | Bawaan |
+|---|---|---|
+| `aspect` | `str` | wajib |
+| `n_total` | `int` | 0 |
+| `n_negative` | `int` | 0 |
+| `severities` | `list[float]` | list() |
+| `n_phrases` | `int` | 0 |
+
 ## AspectPriority
 
 Skor prioritas satu aspek beserta komponen pembentuknya.
@@ -89,6 +101,7 @@ Skor prioritas satu aspek beserta komponen pembentuknya.
 | `diversity` | `float` | wajib |
 | `n_negative` | `int` | wajib |
 | `n_total` | `int` | wajib |
+| `n_phrases` | `int` | 0 |
 
 ## Recommendation
 

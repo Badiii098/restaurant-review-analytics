@@ -52,10 +52,10 @@ jobs:
           pip install -r requirements.txt
           python -m playwright install --with-deps chromium
 
-      - name: Jalankan seluruh uji (unit, integrasi, sistem, peramban)
+      - name: Jalankan seluruh uji (unit, integrasi, sistem, peramban) dan cakupan per lapis
         env:
           PYTHONPATH: src
-        run: pytest tests -q --junitxml=reports/pytest.xml
+        run: python scripts/ukur_cakupan.py --junitxml=reports/pytest.xml
 
       - name: Buat data contoh
         env:

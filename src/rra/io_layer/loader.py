@@ -115,7 +115,11 @@ def describe_dataset(reviews: Sequence[RawReview], *, label: str = "dataset") ->
 
 
 def load_training_examples(path: str | Path) -> list[TrainingExample]:
-    """Muat data berlabel dari berkas CSV panjang (review_id, text, aspect, sentiment)."""
+    """Muat data berlabel dari berkas CSV panjang (review_id, text, aspect, sentiment).
+
+    Baris dengan ``aspect`` kosong menyatakan ulasan berlabel yang tidak membahas
+    aspek apa pun; ulasan itu dimuat dengan daftar aspek kosong.
+    """
     frame = pd.read_csv(path)
     required = {"review_id", "text", "aspect", "sentiment"}
     missing = required - set(frame.columns)
@@ -123,7 +127,8 @@ def load_training_examples(path: str | Path) -> list[TrainingExample]:
         raise ValueError(f"Kolom label tidak lengkap, kurang: {sorted(missing)}")
 
     examples: list[TrainingExample] = []
-    for review_id, group in frame.groupby("review_id", sort=False):
+    for review_id, semua in frame.groupby("review_id", sort=False):
+        group = semua[semua["aspect"].notna()]
         aspects = tuple(dict.fromkeys(group["aspect"].astype(str)))
         sentiments = {
             str(row.aspect): str(row.sentiment)
@@ -132,7 +137,7 @@ def load_training_examples(path: str | Path) -> list[TrainingExample]:
         examples.append(
             TrainingExample(
                 review_id=str(review_id),
-                text=str(group.iloc[0]["text"]),
+                text=str(semua.iloc[0]["text"]),
                 aspects=aspects,
                 sentiments=sentiments,
             )

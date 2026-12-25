@@ -25,8 +25,27 @@ def make_project(tmp: Path, *, n_reviews: int = 160, seed: int = 7) -> Path:
     """
     tmp = Path(tmp)
     shutil.copytree(ROOT / "config", tmp / "config", dirs_exist_ok=True)
+    _hapus_penetapan_sampel(tmp / "config" / "restaurants.csv")
     write_dataset(generate_dataset(n_reviews=n_reviews, seed=seed), tmp)
     return tmp
+
+
+def _hapus_penetapan_sampel(path: Path) -> None:
+    """Buang kolom ``sampel``/``target_sampel`` dari salinan daftar restoran.
+
+    Dataset uji berisi restoran sintetis, sehingga sampel riil penelitian
+    tidak berlaku di sini: proyek uji selalu berada pada keadaan "sampel
+    belum ditetapkan", terlepas dari isi ``config/restaurants.csv`` saat ini.
+    """
+    import csv
+
+    with path.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    kolom = [k for k in (rows[0].keys() if rows else []) if k not in ("sampel", "target_sampel")]
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=kolom, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 @pytest.fixture(scope="session")

@@ -131,7 +131,7 @@ jaringan, latency halaman, kompatibilitas peramban, dan lingkungan.
 
 | Kriteria | Firdaus dkk. (2024) | Nofandi dkk. (2023) | Sistem ini |
 |---|---|---|---|
-| Domain | restoran Indonesia | restoran Indonesia | 18 restoran Jabodetabek |
+| Domain | restoran Indonesia | restoran Indonesia | 8 restoran Jabodetabek |
 | Metode ABSA | SVM + TF-IDF | SVM + TF-IDF | SVM + TF-IDF |
 | Aspek | multi-aspek | multi-aspek | 5 aspek DINESERV |
 | Peringkat prioritas | daftar berurut | daftar berurut | **rumus terbuka, komponen tersimpan, uji sensitivitas, uji pakar** |

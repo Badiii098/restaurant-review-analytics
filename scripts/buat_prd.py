@@ -88,7 +88,7 @@ class Dokumen(SimpleDocTemplate):
 def halaman(canvas, doc) -> None:  # noqa: ANN001
     canvas.saveState()
     canvas.setFont("DV", 7.5); canvas.setFillColor(ABU)
-    canvas.drawString(2 * cm, 1.2 * cm, "RRA — PRD dan Arsitektur · v1.0 · 2026-11-21")
+    canvas.drawString(2 * cm, 1.2 * cm, "RRA — PRD dan Arsitektur · v1.1 · 2026-12-25")
     canvas.drawRightString(A4[0] - 2 * cm, 1.2 * cm, f"Halaman {doc.page}")
     canvas.setStrokeColor(colors.HexColor("#DCE1DD")); canvas.line(2 * cm, 1.6 * cm, A4[0] - 2 * cm, 1.6 * cm)
     canvas.restoreState()
@@ -163,7 +163,7 @@ def _gambar_alur(target: Path) -> Path:
     _panah(ax, xs[2] + w / 2, 4.0, xs[0] + w / 2 + 0.6, 3.25)
     for i in range(3): _panah(ax, xs[i] + w, 2.77, xs[i + 1], 2.77)
     _kotak(ax, xs[0], 0.5, w, h, "Pakar:\nurutan aspek per restoran")
-    _kotak(ax, xs[1], 0.5, w, h, "ρ Spearman\n+ Wilcoxon")
+    _kotak(ax, xs[1], 0.5, w, h, "ρ Spearman\n+ uji tanda")
     _kotak(ax, xs[2], 0.5, w, h, "Keputusan\nH1–H3", "#E8EFEB")
     _kotak(ax, xs[3], 0.5, w, h, "SQLite → API\n→ aplikasi web")
     _panah(ax, xs[0] + w, 0.97, xs[1], 0.97); _panah(ax, xs[1] + w, 0.97, xs[2], 0.97)
@@ -178,9 +178,9 @@ def diagram(tmp: Path) -> dict[str, Path]:
     alur = _gambar_alur(tmp / "alur.png")
     erd = dot(f'''digraph G {{ rankdir=LR; nodesep=0.3; ranksep=0.5; {NODE.replace('"rounded,filled"', '"filled"')}
     runs [shape=record, label="{{runs|run_id PK\\lcreated_at\\lmodel_name\\ln_reviews\\lweights_json\\ltimings_json\\lconfig_json\\l}}"];
-    pr [shape=record, label="{{priorities|run_id PK,FK\\laspect PK\\lrank · label · priority\\lvolume · severity · diversity\\ln_negative · n_total\\l}}"];
-    ph [shape=record, label="{{phrases|run_id PK,FK\\laspect PK · rank PK\\lphrase · frequency\\ltfidf_weight · score\\lexample_review_ids\\l}}"];
-    rc [shape=record, label="{{recommendations|run_id FK\\laspect · phrase\\laction · evidence\\l}}"];
+    pr [shape=record, label="{{priorities|run_id PK,FK\\lrestaurant PK\\laspect PK\\lrank · label · priority\\lvolume · severity · diversity\\ln_negative · n_total\\l}}"];
+    ph [shape=record, label="{{phrases|run_id PK,FK\\lrestaurant PK\\laspect PK · rank PK\\lphrase · frequency\\ltfidf_weight · score\\lexample_review_ids\\l}}"];
+    rc [shape=record, label="{{recommendations|run_id FK\\lrestaurant\\laspect · phrase\\laction · evidence\\l}}"];
     pd [shape=record, label="{{predictions|run_id PK,FK\\lreview_id PK · aspect PK\\lsentiment · confidence\\l}}"];
     rs [shape=record, label="{{review_severity|run_id PK,FK\\lreview_id PK\\lrating · severity\\l}}"];
     runs -> pr; runs -> ph; runs -> rc; runs -> pd; runs -> rs; }}''', tmp / "erd.png")
@@ -214,18 +214,18 @@ def isi(img: dict[str, Path]) -> list:
                   ParagraphStyle("cv3", fontName="DV", fontSize=10.5, leading=15, textColor=ABU, spaceBefore=6)))
     add(Spacer(1, 1.2 * cm))
     add(tabel(["Atribut", "Isi"], [
-        ["Versi / tanggal", "1.0 — 21 November 2026"],
+        ["Versi / tanggal", "1.1 — 25 Desember 2026"],
         ["Jenis produk", "Prototipe riset (artefak skripsi S1 Teknik Informatika), bukan produk produksi"],
         ["Pemilik produk", "Abdi (peneliti)"],
-        ["Repositori", "github.com/Badiii098/restaurant-review-analytics — PR #1, branch claude/practical-rubin-ft5ib8"],
-        ["Status implementasi", "Prototipe berjalan end-to-end pada data contoh sintetis; data penelitian asli menunggu pengumpulan/anotasi"],
+        ["Repositori", "github.com/Badiii098/restaurant-review-analytics — PR #2, branch claude/great-faraday-wu1yx2"],
+        ["Status implementasi", "Prototipe berjalan end-to-end; 2.970 ulasan dari 8 restoran sudah terkumpul (Desember 2026); anotasi 500 ulasan belum dimulai"],
         ["Tujuan dokumen", "Bahan analisis lanjutan: menyatukan kebutuhan produk, keputusan desain, arsitektur, risiko, dan celah yang belum tertutup"],
     ], [1.3, 4.2]))
     add(Spacer(1, 0.6 * cm))
     add(P("Dokumen ini dibangkitkan dari kode dan konfigurasi repositori (katalog kebutuhan, endpoint, skema basis data), "
           "sehingga angka dan nama komponen mengikuti implementasi. Bagian yang bersifat keputusan peneliti atau asumsi "
-          "ditandai eksplisit. Angka hasil model pada dokumen ini <b>tidak ada</b>, karena data penelitian asli belum "
-          "tersedia di lingkungan pembangun.", "note"))
+          "ditandai eksplisit. Angka hasil model pada dokumen ini <b>tidak ada</b>, karena ulasan penelitian "
+          "belum dianotasi.", "note"))
     add(PageBreak())
     toc = TableOfContents()
     toc.levelStyles = [S["toc1"], S["toc2"]]
@@ -245,10 +245,10 @@ def isi(img: dict[str, Path]) -> list:
     add(P("Produk dikembangkan dengan <b>SDLC model prototipe</b> (dua iterasi) dan disajikan sebagai API REST (FastAPI) "
           "plus aplikasi web (React) yang setiap halamannya adalah satu tahap diagram penelitian lengkap dengan buktinya."))
     ext([P("Status singkat", "h3")] + bullets([
-        f"<b>Selesai:</b> inti analitik lima lapis, API 13 titik akhir, aplikasi web 10 halaman, katalog {len(kat.kebutuhan)} kebutuhan dan {len(kat.kasus)} kasus uji, "
-        "keputusan hipotesis otomatis, CI, naskah Bab I–III selaras.",
-        "<b>Menunggu data asli:</b> pemilihan 8 restoran, anotasi 500 ulasan dan kappa, urutan pakar, iterasi 2, bukti manual KNF.",
-        "<b>Terbuka:</b> Bab IV (hasil), sitasi untuk subbab teknis, dan beberapa perbaikan minor (bagian 14).",
+        f"<b>Selesai:</b> inti analitik lima lapis, API 15 jalur, aplikasi web 10 halaman, katalog {len(kat.kebutuhan)} kebutuhan dan {len(kat.kasus)} kasus uji, "
+        "keputusan hipotesis otomatis, CI, pengumpulan 2.970 ulasan dari 8 restoran, naskah Bab I–III selaras.",
+        "<b>Belum:</b> anotasi 500 ulasan dan kappa, urutan pakar, iterasi 1 dan 2 pada data berlabel, benchmark dan bukti N-02.",
+        "<b>Setelah itu:</b> Bab IV (hasil) dan Bab V.",
     ]))
 
     # ---- 2
@@ -283,8 +283,8 @@ def isi(img: dict[str, Path]) -> list:
     add(P("3.3 Rumusan masalah, hipotesis, dan kriteria keberhasilan", "h2"))
     add(tabel(["RM", "Pertanyaan", "Hipotesis (H1)", "Prosedur keputusan"], [
         ["1", "Rancangan arsitektur lima lapis beserta katalog kebutuhan dan kontrak antar-lapis", "100% kontrak lolos validasi dan 100% kebutuhan terlacak ke kasus uji", "Uji kontrak (U-01) + uji keterlacakan (U-13) dari laporan pytest"],
-        ["2", "Persentase kasus uji lulus dan waktu proses per 1.000 ulasan", "Seluruh uji kritis lulus dan rata-rata ≤ 60 detik per 1.000 ulasan", "Uji-t satu sampel satu sisi, α = 0,05, minimal 5 ulangan, uji kritis = kasus terpetakan ke FR"],
-        ["3", "Aspek prioritas pertama per restoran dan korelasinya dengan urutan pakar", "Median ρ Spearman antar-restoran > 0,60", "Wilcoxon satu sampel satu sisi, α = 0,05 (n = 8 restoran, p minimum 1/256)"],
+        ["2", "Cakupan kode per lapis, skor mutasi, dan waktu proses per 1.000 ulasan", "Seluruh uji kritis lulus, cakupan baris setiap lapis ≥ 80%, skor mutasi ≥ 70%, rata-rata dan maksimum ≤ 60 detik per 1.000 ulasan", "Kriteria penerimaan langsung terhadap ambang (bukan uji statistik); 5 ulangan; uji kritis = kasus terpetakan ke FR"],
+        ["3", "Aspek prioritas pertama per restoran dan korelasinya dengan urutan pakar", "Median ρ Spearman antar-restoran > 0,60", "Uji tanda satu sampel satu sisi, α = 0,05 (n = 8 restoran; H0 ditolak bila ≥ 7 restoran ρ > 0,60); pembanding: uji tanda berpasangan terhadap urutan volume"],
     ], [0.5, 2.6, 2.4, 2.8]))
     add(P("Bila H0 tidak ditolak, hasil tetap dilaporkan sebagai temuan dengan rekomendasi perbaikan. Macro-F1 klasifikasi "
           "adalah bukti pendukung, bukan hipotesis.", "note"))
@@ -293,7 +293,7 @@ def isi(img: dict[str, Path]) -> list:
     add(P("4. Pengguna dan Skenario", "h1"))
     add(tabel(["Persona", "Kebutuhan", "Cara memakai RRA"], [
         ["Pemilik / pengelola restoran", "Tahu apa yang diperbaiki lebih dulu, beserta alasan dan tindakan", "Halaman Hasil & Prioritas: peringkat 0–100, frasa keluhan, tindakan, sensitivitas bobot"],
-        ["Peneliti (Abdi)", "Menjalankan seluruh tahap, menghimpun bukti, menulis Bab IV", "CLI + halaman tahap; ekspor naskah; catatan iterasi"],
+        ["Peneliti (Abdi)", "Menjalankan seluruh tahap, menghimpun bukti, menulis Bab IV", "CLI + halaman tahap; catatan iterasi"],
         ["Dosen penguji / pembimbing", "Memeriksa kebenaran klaim dan keterulangan", "Ringkasan, Kebutuhan, Pengujian, Kesimpulan; API /docs; kode dan CI"],
         ["Peneliti berikutnya", "Memakai ulang kontrak, kasus uji, prosedur", "Repositori, docs/KONTRAK.md, docs/openapi.json"],
     ], [1.6, 2.6, 3.2]))
@@ -318,7 +318,7 @@ def isi(img: dict[str, Path]) -> list:
 
     # ---- 6
     add(P("6. Kebutuhan Fungsional dan Non-Fungsional", "h1"))
-    add(P("Sumber tunggal: <font name='DVM'>config/kebutuhan.yaml</font>. Dibaca oleh kode, uji keterlacakan, API, dan naskah.", "note"))
+    add(P("Sumber tunggal: <font name='DVM'>config/kebutuhan.yaml</font>. Dibaca oleh kode, uji keterlacakan, dan API; isinya sama dengan Tabel 3.2 dan Tabel 3.3 naskah.", "note"))
     add(P("6.1 Kebutuhan fungsional (FR)", "h2"))
     add(tabel(["Kode", "Kebutuhan", "Kriteria lulus", "Kasus uji"],
               [[k["kode"], k["uraian"], k["kriteria"], ", ".join(k["kasus"])] for k in fr], [0.8, 3.2, 3, 1.4]))
@@ -347,7 +347,7 @@ def isi(img: dict[str, Path]) -> list:
         ["Prototipe & Iterasi <font name='DVM'>/iterasi</font>", "Pembangunan + evaluasi prototipe", "Macro-F1 iterasi 1 vs 2, F1 per aspek, selisih, catatan perbaikan", "iterasi"],
         ["Hasil & Prioritas <font name='DVM'>/hasil</font>", "Hasil analisis", "Peringkat 0–100, frasa, rekomendasi (2 per aspek + semua), sensitivitas, tombol hitung ulang", "hasil/terakhir, sensitivitas, POST analisis"],
         ["Pengujian <font name='DVM'>/pengujian</font>", "Pengujian perangkat lunak", "Jumlah uji, kasus per tingkat, KNF-01 per ulangan vs batas 60 s", "pengujian"],
-        ["Validasi Pakar <font name='DVM'>/pakar</font>", "Validasi pakar", "ρ per restoran vs 0,60, median, p Wilcoxon, kesesuaian peringkat 1", "pakar"],
+        ["Validasi Pakar <font name='DVM'>/pakar</font>", "Validasi pakar", "ρ per restoran vs 0,60, median, p uji tanda, kesesuaian peringkat 1", "pakar"],
         ["Kesimpulan <font name='DVM'>/kesimpulan</font>", "Analisis hasil dan kesimpulan", "H0/H1, statistik uji, p, rekomendasi bila H0 tidak ditolak", "hipotesis"],
     ], [1.7, 1.4, 3.6, 1.5]))
     add(P("Persyaratan tampilan: mode terang/gelap mengikuti OS; lebar ponsel tanpa scroll horizontal; grafik memakai palet "
@@ -359,10 +359,10 @@ def isi(img: dict[str, Path]) -> list:
     add(P("8.1 Sumber, sampel, dan anotasi", "h2"))
     add(tabel(["Topik", "Keputusan"], [
         ["Sumber", "Ulasan publik Google Maps, diambil dengan Playwright (jeda acak, tanpa paralel); nama penulis tidak dimuat"],
-        ["Kandidat", "25 restoran awal → 18 aktif (lolos syarat awal) di config/restaurants.csv"],
-        ["Sampel", "8 restoran purposive: urut jumlah ulasan 2021–2026, maks. 2 per kategori, isi ulang bila kurang dari 8; deterministik (scripts/pilih_restoran.py)"],
+        ["Kandidat", "25 restoran ditelusuri, dicatat di config/restaurants.csv"],
+        ["Sampel", "8 restoran purposive: aktif dan terverifikasi di Google Maps, minimal 300 ulasan, satu per kategori; diperiksa scripts/pilih_restoran.py"],
         ["Target ulasan", "Per restoran = min(tersedia, 625); restoran di bawah batas tetap dianalisis, kekurangan dilaporkan"],
-        ["Anotasi", "500 ulasan acak berstrata proporsional per restoran; dua anotator melabeli seluruhnya secara terpisah; κ Cohen tingkat aspek dan sentimen; label berbeda diselesaikan lewat diskusi"],
+        ["Anotasi", "500 ulasan acak berstrata proporsional per restoran, seluruhnya dilabeli peneliti; 100 di antaranya dilabeli terpisah oleh anotator kedua; κ Cohen empat kategori per pasangan ulasan dan aspek, prasyarat κ ≥ 0,61; label berbeda dibahas bersama"],
         ["Skema masukan", "review_id, text, rating (opsional), date, restaurant"],
         ["Penanda data contoh", "dataset_meta.json berisi data_contoh = true; dashboard menampilkan peringatan"],
     ], [1.3, 4.7]))
@@ -377,14 +377,14 @@ def isi(img: dict[str, Path]) -> list:
     add(tabel(["Komponen", "Spesifikasi"], [
         ["Praproses", "Huruf kecil; hapus URL/mention/angka; konversi emoji; normalisasi kata tidak baku; penyeragaman huruf berulang; stopword; negasi dengan jendela 3 kata yang tidak melintasi batas klausa; tanpa stemming; pemecahan klausa pada tanda baca dan kata pertentangan"],
         ["Fitur", "TF-IDF sublinear, maks. 20.000 fitur, n-gram 1–2, min_df 2, max_df 0,95"],
-        ["Model", "SVM linear satu-lawan-semua; aspek multi-label dengan ambang keyakinan 0,50; sentimen 3 kelas per aspek; bobot kelas seimbang; benih acak 42; keyakinan = sigmoid dari fungsi keputusan"],
+        ["Model", "SVM linear satu-lawan-semua; aspek multi-label dengan ambang keyakinan 0,50 dan ulasan di bawah ambang dicatat tanpa aspek; sentimen 3 kelas per aspek dibaca dari klausa yang menyebut aspek; bobot kelas seimbang; benih acak 42; keyakinan = sigmoid dari fungsi keputusan"],
         ["Keparahan", "Rerata (5 − rating) / 4 pada ulasan negatif; berasal dari rating, bukan dari model; bawaan 0,5 bila tanpa rating"],
         ["Skor prioritas", "0,4·Volume + 0,4·Keparahan + 0,2·Keragaman; Volume dan Keragaman min–max; skala tampil ×100"],
         ["Frasa keluhan", "n-gram 1–3 kata pada klausa bernada keluhan (leksikon domain), frekuensi minimum 3, 5 teratas per aspek, bobot TF-IDF, ditelusuri ke ulasan contoh"],
         ["Rekomendasi", "Tabel aturan DINESERV per aspek (kata kunci → tindakan) dengan aturan cadangan; sengaja bukan keluaran model"],
         ["Sensitivitas", "Setiap bobot digeser ±10% (6 skenario), dinormalisasi ulang; dilaporkan peringkat, τ Kendall, kesamaan peringkat 1"],
-        ["Evaluasi", "Validasi silang 10 lipatan per ulasan; Macro-F1 aspek dan sentimen (aspek tanpa dukungan dihitung nol); Precision@5 frasa terhadap gold set"],
-        ["Kesesuaian pakar", "ρ Spearman per restoran (≥3 aspek, tanpa seri); median ρ diuji Wilcoxon satu sisi terhadap 0,60; kesesuaian peringkat 1"],
+        ["Evaluasi", "Validasi silang 5 lipatan yang dipisah per ulasan; Macro-F1 aspek dan Macro-F1 sentimen dilaporkan terpisah, prasyarat masing-masing ≥ 0,70"],
+        ["Kesesuaian pakar", "ρ Spearman per restoran (≥3 aspek, tanpa seri); urutan gabungan dua pakar dengan Kendall W; median ρ diuji dengan uji tanda satu sisi terhadap 0,60; kesesuaian peringkat 1"],
     ], [1.2, 4.8]))
 
     # ---- 10
@@ -420,6 +420,7 @@ def isi(img: dict[str, Path]) -> list:
         ["GET", "/desain", "Lima lapis, kontrak, bobot", "kode (contracts), config"],
         ["GET", "/iterasi", "Catatan iterasi dan selisih Macro-F1", "reports/iterasi/*.json"],
         ["GET", "/hasil/terakhir · /hasil/{run_id}", "Prioritas, frasa, rekomendasi (404 bila run tidak ada)", "SQLite"],
+        ["GET", "/prioritas/restoran · /prioritas/restoran/{id}", "Prioritas, frasa, dan rekomendasi per restoran", "SQLite"],
         ["POST", "/analisis", "Latih dan simpan hasil baru; 409 bila sedang berjalan", "pipeline → SQLite"],
         ["GET", "/sensitivitas", "Enam skenario geser bobot", "reports/sensitivitas.json"],
         ["GET", "/pengujian", "Ringkasan pytest per tingkat, benchmark", "pytest.xml, benchmark.json"],
@@ -438,31 +439,31 @@ def isi(img: dict[str, Path]) -> list:
           "├─ frontend/ — React + TS + Vite (src/pages, components, layout, styles)<br/>"
           "├─ config/ — default.yaml, model_svm.yaml, kebutuhan.yaml, restaurants.csv<br/>"
           "├─ tests/ — unit, integrasi, sistem (API, peramban), keterlacakan<br/>"
-          "├─ scripts/ — pilih_restoran, compute_kappa, uji_pakar, scraping, proposal (naskah), arsip/streamlit<br/>"
-          "├─ docs/ — ARSITEKTUR, ALUR, KONTRAK, openapi.json, PENGUJIAN, proposal/ (BAB I–III siap tempel)<br/>"
+          "├─ scripts/ — pilih_restoran, compute_kappa, uji_pakar, ukur_cakupan, ukur_mutasi, scraping<br/>"
+          "├─ docs/ — ARSITEKTUR, ALUR, KONTRAK, openapi.json, PENGUJIAN, proposal/ (ralat, revisi PPT, gambar)<br/>"
           "└─ .github/workflows/ci.yml", "mono"))
     add(P("10.6 Perintah operasional (CLI)", "h2"))
     add(tabel(["Perintah", "Fungsi"], [
         ["python -m rra.cli sample-data --n 2000", "Bangkitkan data contoh (ditandai data_contoh)"],
         ["python -m rra.cli run", "Alur end-to-end → SQLite, CSV, Markdown"],
-        ["python -m rra.cli evaluate --folds 10 --iterasi N --catatan \"…\"", "Validasi silang; catat iterasi prototipe"],
+        ["python -m rra.cli evaluate --folds 5 --iterasi N --catatan \"…\"", "Validasi silang; catat iterasi prototipe"],
         ["python -m rra.cli benchmark --repeat 5", "KNF-01 (waktu proses, simpangan baku)"],
         ["python -m rra.cli sensitivity --out reports/sensitivitas.json", "Uji sensitivitas bobot ±10%"],
-        ["python scripts/pilih_restoran.py --tulis", "Tetapkan 8 restoran sampel"],
+        ["python scripts/pilih_restoran.py", "Periksa kriteria 8 restoran sampel"],
         ["python scripts/compute_kappa.py --first … --second … --out reports/kappa.json", "κ Cohen aspek dan sentimen"],
-        ["python scripts/uji_pakar.py --pakar data/reference/urutan_pakar.csv", "ρ Spearman, Wilcoxon, kesesuaian peringkat 1"],
+        ["python scripts/uji_pakar.py --pakar data/reference/urutan_pakar.csv", "ρ Spearman, uji tanda, Kendall W, pembanding volume, kesesuaian peringkat 1"],
         ["python -m rra.cli serve [--port 8000]", "API + aplikasi web"],
     ], [3.4, 2.6]))
 
     # ---- 11
     add(P("11. Atribut Kualitas (Non-Fungsional) dan Keputusan Teknis", "h1"))
     add(tabel(["Atribut", "Target dan cara dipenuhi", "Bukti"], [
-        ["Kinerja", "≤ 60 detik per 1.000 ulasan (rata-rata 5 ulangan, uji-t); halaman ≤ 3 detik sampai peringkat tampil", "benchmark.json; test_e2e_web (N-03)"],
-        ["Offline", "Aset klien dibundel, tanpa CDN/font daring; data lokal SQLite", "Uji manual N-02; arsitektur"],
+        ["Kinerja", "Rata-rata dan maksimum ≤ 60 detik per 1.000 ulasan (5 ulangan)", "benchmark.json (N-01)"],
+        ["Offline", "Aset klien dibundel, tanpa CDN/font daring; data lokal SQLite", "Arsitektur"],
         ["Keterulangan", "Benih acak 42, konfigurasi disimpan per hasil, sampel deterministik, CI tiap perubahan", "runs.config_json; ci.yml"],
         ["Keterlacakan", "Katalog tunggal FR/KNF ↔ kasus ↔ uji bertanda", "test_traceability; H1"],
         ["Kejujuran bukti", "Status belum_tersedia, bukan angka perkiraan; peringatan data contoh; H2 butuh ≥ 5 ulangan", "test_api, test_hypotheses"],
-        ["Kompatibilitas", "Chrome, Firefox, Edge; Python 3.11 dan 3.12", "N-04, N-05 (manual); CI matrix"],
+        ["Lingkungan dan mutu uji", "Python 3.11 dan 3.12; cakupan baris ≥ 80% per lapis; skor mutasi ≥ 70%", "N-02 (CI matrix), N-03 (pytest-cov), N-04 (mutmut)"],
         ["Keamanan dasar", "Penyajian berkas statis dengan pemeriksaan jalur (anti path traversal); tanpa autentikasi karena lokal; ikat 127.0.0.1", "Tinjauan kode"],
         ["Privasi", "Hanya ulasan publik; nama penulis tidak dimuat; data tidak keluar dari mesin", "Kebijakan scraping"],
         ["Dapat dipelihara", "Satu tanggung jawab per modul; komponen model dapat diganti lewat konfigurasi; format commit tipe(scope): pesan", "Struktur repo"],
@@ -481,83 +482,65 @@ def isi(img: dict[str, Path]) -> list:
     # ---- 12
     add(P("12. Strategi Pengujian dan CI/CD", "h1"))
     add(tabel(["Tingkat", "Alat", "Cakupan"], [
-        ["Unit", "pytest", "Kontrak, praproses, model, keparahan/skor/frasa/aturan, sensitivitas, ρ/Wilcoxon, κ, iterasi, hipotesis, sampling, keterlacakan"],
+        ["Unit", "pytest", "Kontrak, praproses, model, keparahan/skor/frasa/aturan, sensitivitas, ρ/uji tanda, κ, iterasi, hipotesis, sampling, keterlacakan"],
         ["Integrasi", "pytest", "Validasi silang dan metrik; pipeline end-to-end termasuk masukan tidak sempurna"],
-        ["Sistem", "pytest (CLI subprocess), TestClient (API), Playwright (peramban)", "CLI kotak hitam; setiap endpoint; sepuluh halaman tanpa galat konsol; kesamaan angka UI–API; KNF-03"],
+        ["Sistem", "pytest (CLI subprocess), TestClient (API), Playwright (peramban)", "CLI kotak hitam; setiap endpoint; sepuluh halaman tanpa galat konsol; kesamaan angka UI–API"],
         ["Komponen UI", "Vitest + Testing Library", "Skor 0–100, tabel prioritas, navigasi tahapan, keadaan belum tersedia"],
-        ["Non-fungsional", "benchmark CLI, manual", "KNF-01 otomatis; KNF-02/04/05 dicatat sebagai bukti manual JSON"],
+        ["Non-fungsional", "benchmark CLI, GitHub Actions, pytest-cov, mutmut", "KNF-01 lima ulangan; KNF-02 matriks CI; KNF-03 cakupan per lapis; KNF-04 skor mutasi"],
     ], [1.0, 2.1, 3.4]))
     add(P("CI (GitHub Actions): job <i>web</i> (npm ci, Vitest, build, unggah dist) lalu job <i>uji</i> (matriks Python 3.11 "
-          "dan 3.12; pytest dengan pytest.xml; sample-data; run; evaluate). Hasil CI terakhir pada PR #1 hijau di tiga job. "
+          "dan 3.12; pytest dengan pytest.xml; sample-data; run; evaluate). "
           "Aturan repositori: commit kecil dan atomik berformat tipe(scope): pesan, kerja di branch fitur, uji dijalankan "
           "sebelum commit."))
 
     # ---- 13
     add(P("13. Risiko dan Mitigasi", "h1"))
     add(tabel(["Risiko", "Dampak", "Mitigasi / status"], [
-        ["Data asli belum ada / kurang dari target", "Hasil bergantung data contoh; target tidak terpenuhi", "Target = min(tersedia, 625); kekurangan dilaporkan; peringatan data contoh di UI"],
-        ["Wilcoxon n = 8 rapuh (p min. 1/256) dan ρ berlangkah 0,1", "H0 RM3 mudah tidak ditolak", "Dicatat sebagai keterbatasan; hasil tetap temuan; rekomendasi perbaikan otomatis"],
+        ["Ulasan suatu restoran di bawah batas 625", "Jumlah ulasan antar-restoran tidak sama", "Target = min(tersedia, 625); kekurangan dilaporkan"],
+        ["Uji tanda n = 8 menuntut ≥ 7 restoran ρ > 0,60, dan ρ berlangkah 0,1", "H0 RM3 mudah tidak ditolak", "Dicatat sebagai keterbatasan; hasil tetap temuan; rekomendasi perbaikan otomatis"],
         ["500 ulasan berlabel kecil untuk kelas jarang", "Macro-F1 rendah/berfluktuasi", "Macro-F1 sebagai bukti pendukung; iterasi 1→2 mendokumentasikan perbaikan"],
-        ["Kappa rendah", "Mutu label dipertanyakan", "Panduan anotasi, latihan 20 ulasan, diskusi label berbeda"],
+        ["Kappa rendah", "Mutu label dipertanyakan", "Panduan anotasi, latihan 20 ulasan, pembahasan label berbeda, 50 ulasan ulang bila κ < 0,61"],
         ["Scraping Google Maps berubah/diblokir", "Pengumpulan data terhambat", "Skrip akuisisi terpisah, login manual, jeda acak; data dapat diimpor CSV"],
-        ["Perubahan keputusan sampel (18 → 8)", "Naskah dan data tidak selaras", "Sampel dari konfigurasi; naskah dibangkitkan dari fakta; konfirmasi dosen"],
-        ["Sitasi subbab teknis belum ada", "Tinjauan kurang berjangkar", "Tambah dari folder REFERENSI; kunci baru di pustaka.py"],
         ["Perbedaan lingkungan (Windows/Python 3.14)", "Instalasi gagal", "pythonpath di pyproject; perintah portabel; CI 3.11/3.12; Python 3.12 disarankan"],
-        ["Jadwal 7 bulan (Nov 2026–Mei 2027) padat", "Keterlambatan iterasi/pengujian", "Bukti otomatis mengurangi kerja manual; urut tugas lihat bagian 15"],
+        ["Jadwal delapan bulan (Oktober 2026–Mei 2027) padat", "Keterlambatan iterasi/pengujian", "Bukti otomatis mengurangi kerja manual; urut tugas lihat bagian 15"],
     ], [2.0, 1.7, 2.8]))
 
     # ---- 14
     add(P("14. Status Implementasi dan Celah yang Diketahui", "h1"))
     add(P("14.1 Matriks status", "h2"))
     add(tabel(["Area", "Status", "Catatan"], [
-        ["Inti analitik lima lapis", "Selesai", "Berjalan pada data contoh; kontrak diuji"],
-        ["API 13 titik akhir + OpenAPI", "Selesai", "Diuji; docs/openapi.json"],
+        ["Inti analitik lima lapis", "Selesai", "Kontrak antar-lapis diuji"],
+        ["API 15 jalur + OpenAPI", "Selesai", "Diuji; docs/openapi.json"],
         ["Aplikasi web 10 halaman", "Selesai", "Terang/gelap, ponsel, tanpa galat konsol"],
         [f"Katalog {len(kat.kebutuhan)} kebutuhan, {len(kat.kasus)} kasus, keterlacakan", "Selesai", "100% terlacak"],
-        ["Keputusan H1–H3 otomatis", "Selesai", "H1, H2 terhitung pada data contoh; H3 menunggu data pakar"],
-        ["CI web + Python", "Selesai", "Hijau pada PR #1"],
-        ["Naskah Bab I–III dan ekspor Markdown", "Selesai", "docs/proposal/*.md; .docx perlu templat FIK"],
-        ["Pemilihan 8 restoran, target ulasan", "Menunggu data", "scripts/pilih_restoran.py --tulis"],
-        ["Anotasi 500 ulasan + κ", "Menunggu data", "make_annotation_template, compute_kappa"],
-        ["Urutan pakar → ρ, Wilcoxon", "Menunggu data", "urutan_pakar.csv, uji_pakar.py"],
-        ["Iterasi 2 prototipe", "Menunggu data", "Setelah perbaikan nyata pada data asli"],
-        ["Bukti manual KNF-02, -04, -05", "Menunggu pelaksana", "reports/manual/*.json"],
+        ["Keputusan H1–H3 otomatis", "Selesai", "Dihitung dari bukti; H3 menunggu urutan pakar"],
+        ["CI web + Python", "Selesai", "Berjalan pada pull request"],
+        ["Naskah Bab I–III", "Selesai", "Berkas .docx di luar repositori"],
+        ["8 restoran sampel, 2.970 ulasan", "Selesai", "config/restaurants.csv, docs/AKUISISI_DATA.md"],
+        ["Anotasi 500 ulasan + κ", "Belum", "make_annotation_template, compute_kappa"],
+        ["Urutan dua pakar → ρ, uji tanda", "Belum", "urutan_pakar.csv, uji_pakar.py"],
+        ["Iterasi 1 dan 2 pada data berlabel", "Belum", "Setelah anotasi selesai"],
+        ["Benchmark dan bukti KNF-01, KNF-02", "Belum", "reports/benchmark.json, reports/manual/N-02.json"],
         ["Bab IV–V", "Belum", "Menunggu semua bukti di atas"],
     ], [2.6, 1.2, 2.7]))
-    add(P("14.2 Utang teknis dan temuan minor (dari tinjauan kode)", "h2"))
+    add(P("14.2 Keterbatasan yang sudah dicatat", "h2"))
     ext(bullets([
-        "Kasus kritis yang <i>dilewati</i> pada H2 dilabeli gagal; sebaiknya dilaporkan terpisah.",
-        "Kappa tingkat aspek mengabaikan ulasan yang oleh satu anotator dinilai tanpa aspek (dapat menaikkan κ); n_ulasan belum masuk kappa.json.",
-        "Berkas bukti manual JSON yang rusak atau labels.csv tanpa kolom review_id menyebabkan HTTP 500; perlu validasi masukan.",
-        "Klien yang di-build setelah server berjalan baru tampil setelah restart; /api/v2 yang tidak ada mendapat halaman SPA, bukan galat.",
-        "Rumus bobot di halaman Hasil ditulis tetap, belum dibaca dari run.weights; kunci React dari label terpotong dapat ganda.",
-        "KNF-01 menormalisasi seluruh waktu (termasuk pelatihan) per ulasan; perlu satu kalimat batasan di Bab IV.",
-        "Sebagian gambar naskah masih memerlukan Graphviz (dot); Gambar 3.1 sudah bebas Graphviz.",
-        "Seed data berlabel dari generator sintetis membuat F1 = 1,000 pada data contoh; tidak boleh dikutip.",
+        "Dengan lima aspek per restoran, ρ hanya bernilai pada langkah 0,1.",
+        "Dengan n = 8 restoran, uji tanda hanya menolak H0 bila minimal tujuh restoran memiliki ρ > 0,60.",
+        "Frasa keluhan menunjukkan kemenonjolan, bukan sebab-akibat.",
+        "Angka dari data contoh berasal dari generator sintetis dan tidak boleh dikutip.",
     ]))
 
     # ---- 15
-    add(P("15. Rencana Lanjutan dan Pertanyaan Terbuka", "h1"))
-    add(P("15.1 Urutan pekerjaan yang disarankan", "h2"))
+    add(P("15. Rencana Lanjutan", "h1"))
     add(tabel(["#", "Pekerjaan", "Keluaran", "Prasyarat"], [
-        ["1", "Letakkan data scraping di data/raw/maps lalu jalankan pilih_restoran --tulis", "8 restoran, target, Tabel 3.1, Gambar 3.6–3.7", "Data mentah"],
-        ["2", "Anotasi 500 ulasan oleh dua anotator; hitung κ", "reports/kappa.json; halaman Anotasi terisi", "#1; panduan ANOTASI.md"],
-        ["3", "Latih ulang dengan data berlabel; evaluate --iterasi 1", "Macro-F1 iterasi 1", "#2"],
-        ["4", "Perbaikan nyata (praproses/leksikon/ambang) lalu evaluate --iterasi 2", "Selisih Macro-F1 yang jujur", "#3"],
-        ["5", "Pengujian: pytest.xml, benchmark 5 ulangan, bukti manual N-02/04/05", "H1, H2 pada data asli", "#4"],
-        ["6", "Pakar mengurutkan aspek per restoran; uji_pakar", "ρ per restoran, Wilcoxon, H3", "#1"],
-        ["7", "Tulis Bab IV–V dari halaman Kesimpulan; tambah sitasi", "Naskah lengkap", "#5, #6"],
+        ["1", "Anotasi 500 ulasan (100 di antaranya juga oleh anotator kedua); hitung κ", "reports/kappa.json; halaman Anotasi terisi", "Panduan ANOTASI.md"],
+        ["2", "Latih ulang dengan data berlabel; evaluate --iterasi 1", "Macro-F1 iterasi 1", "#1"],
+        ["3", "Perbaikan nyata (praproses/leksikon/ambang) lalu evaluate --iterasi 2", "Selisih Macro-F1", "#2"],
+        ["4", "Pengujian: pytest.xml, coverage.json, mutation.json, benchmark 5 ulangan, bukti N-02", "H1, H2", "#3"],
+        ["5", "Dua pakar mengurutkan aspek per restoran; uji_pakar", "ρ per restoran, uji tanda, H3", "#3"],
+        ["6", "Tulis Bab IV–V dari halaman Kesimpulan", "Naskah lengkap", "#4, #5"],
     ], [0.4, 3.0, 2.0, 1.1]))
-    add(P("15.2 Pertanyaan terbuka untuk analisis", "h2"))
-    ext(bullets([
-        "Apakah dosen/pembimbing menyetujui pergeseran 18 → 8 restoran dan 5.040 → min(tersedia, 625) ulasan? Perlu konfirmasi tertulis.",
-        "Siapa pakar (jumlah, kriteria) dan bagaimana prosedur penyusunan urutan agar bebas pengaruh dari hasil sistem?",
-        "Apa perbaikan iterasi 2 yang bermakna dan dapat dipertanggungjawabkan, tanpa menyetel pada data uji?",
-        "Apakah sitasi untuk REST/OpenAPI, purposive sampling, uji-t/Wilcoxon, dan Macro-F1 akan diambil dari folder REFERENSI?",
-        "Perlukah KNF-04 (Firefox/Edge) diotomatiskan, atau cukup bukti manual?",
-        "Apakah demo sidang berjalan lokal (laptop) atau perlu paket terpasang (Docker/executable)?",
-    ]))
-
     # ---- lampiran
     add(P("Lampiran A. Glosarium", "h1"))
     add(tabel(["Istilah", "Arti"], [
@@ -568,7 +551,7 @@ def isi(img: dict[str, Path]) -> list:
         ["Macro-F1", "Rerata tanpa bobot F1 antar-kelas; bukti pendukung kinerja klasifikasi"],
         ["κ Cohen", "Kesepakatan antar-anotator terkoreksi kebetulan"],
         ["ρ Spearman", "Korelasi peringkat antara urutan sistem dan urutan pakar"],
-        ["Wilcoxon", "Uji peringkat bertanda satu sampel; di sini terhadap ambang median ρ 0,60"],
+        ["Uji tanda", "Uji median nonparametrik; S = banyaknya restoran dengan ρ > 0,60, p dari sebaran binomial(n; 0,5)"],
         ["τ Kendall", "Ukuran kesamaan peringkat; dipakai pada uji sensitivitas"],
         ["SDLC prototipe", "Siklus kebutuhan → desain cepat → bangun → evaluasi → perbaikan, dua iterasi"],
         ["Kontrak", "Bentuk data tetap yang dipertukarkan antar-lapis, diuji dan dibangkitkan dari kode"],
@@ -604,4 +587,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from rra.keluaran import pakai_utf8
+
+    pakai_utf8()
     raise SystemExit(main())

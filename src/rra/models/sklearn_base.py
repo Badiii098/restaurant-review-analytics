@@ -25,8 +25,10 @@ from sklearn.preprocessing import MultiLabelBinarizer
 
 from rra.contracts import ASPECTS, SENTIMENTS, AspectSentiment, Prediction
 from rra.models.base import AspectLabels, AspectSentimentModel, SentimentLabels
+from rra.preprocess.resources import teks_aspek
 
-ARTIFACT_VERSION = 1
+#: Versi 2: model sentimen dilatih pada klausa aspek (subbab 2.6).
+ARTIFACT_VERSION = 2
 
 
 def _sigmoid(values: np.ndarray) -> np.ndarray:
@@ -139,10 +141,13 @@ class SklearnAspectSentimentModel(AspectSentimentModel):
         self.aspect_binarizer: MultiLabelBinarizer | None = None
         self.sentiment_models: dict[str, Any] = {}
         self.constant_sentiment: dict[str, str] = {}
+        #: Proporsi prediksi per aspek yang memakai seluruh ulasan karena tidak
+        #: ada klausa yang memuat penanda aspek (dilaporkan, subbab 2.6).
+        self.proporsi_fallback: dict[str, float] = {}
         self.is_fitted: bool = False
 
     # ------------------------------------------------------------------ #
-    # Bagian yang berbeda antar-algoritma
+    # Estimator yang ditentukan kelas turunan
     # ------------------------------------------------------------------ #
     @abstractmethod
     def _make_aspect_estimator(self) -> Any:
@@ -160,12 +165,14 @@ class SklearnAspectSentimentModel(AspectSentimentModel):
         texts: Sequence[str],
         aspect_labels: AspectLabels,
         sentiment_labels: SentimentLabels,
+        clauses: Sequence[Sequence[str]] | None = None,
     ) -> "SklearnAspectSentimentModel":
         texts = list(texts)
         if not texts:
             raise ValueError("Tidak ada teks untuk dilatih.")
         if not (len(texts) == len(aspect_labels) == len(sentiment_labels)):
             raise ValueError("Panjang teks dan label tidak sama.")
+        clauses = self._clauses(texts, clauses)
 
         self.vectorizer = TfidfVectorizer(**self.tfidf_params)
         matrix = self.vectorizer.fit_transform(texts)
@@ -198,7 +205,8 @@ class SklearnAspectSentimentModel(AspectSentimentModel):
                 self.constant_sentiment[aspect] = unique[0]
                 continue
             estimator = self._make_sentiment_estimator()
-            estimator.fit(matrix[rows], labels)
+            aspect_texts = [teks_aspek(clauses[row], aspect, texts[row])[0] for row in rows]
+            estimator.fit(self.vectorizer.transform(aspect_texts), labels)
             self.sentiment_models[aspect] = estimator
 
         self.is_fitted = True
@@ -207,48 +215,67 @@ class SklearnAspectSentimentModel(AspectSentimentModel):
     # ------------------------------------------------------------------ #
     # Prediksi
     # ------------------------------------------------------------------ #
-    def predict(self, texts: Sequence[str]) -> list[Prediction]:
+    @staticmethod
+    def _clauses(texts: Sequence[str], clauses: Sequence[Sequence[str]] | None) -> list[list[str]]:
+        if clauses is None:
+            return [[] for _ in texts]
+        if len(clauses) != len(texts):
+            raise ValueError("Jumlah klausa dan teks tidak sama.")
+        return [list(items) for items in clauses]
+
+    def predict(
+        self, texts: Sequence[str], clauses: Sequence[Sequence[str]] | None = None
+    ) -> list[Prediction]:
         if not self.is_fitted or self.vectorizer is None or self.aspect_classifier is None:
             raise RuntimeError("Komponen belum dilatih. Panggil fit() lebih dahulu.")
         texts = list(texts)
         if not texts:
             return []
-
+        clauses = self._clauses(texts, clauses)
         matrix = self.vectorizer.transform(texts)
-        aspect_scores = np.atleast_2d(_scores(self.aspect_classifier, matrix))
+        aspect_scores = np.atleast_2d(_scores(self.aspect_classifier, matrix)).copy()
+        # Aspek yang tidak punya contoh latih (atau muncul di semua contoh) memakai
+        # prediktor konstan bernilai 0 atau 1. Nilai itu dipakai langsung: lewat
+        # sigmoid, nilai 0 menjadi 0,5 sehingga aspek tanpa contoh selalu lolos ambang.
+        for column, estimator in enumerate(self.aspect_classifier.estimators_):
+            if not hasattr(estimator, "coef_") and hasattr(estimator, "y_"):
+                aspect_scores[:, column] = float(np.ravel(estimator.y_)[0])
         classes = list(self.aspect_binarizer.classes_)
 
-        results: list[Prediction] = []
-        for index, text in enumerate(texts):
-            items: list[AspectSentiment] = []
-            for column, aspect in enumerate(classes):
-                confidence = float(aspect_scores[index, column])
-                if confidence < self.aspect_threshold:
-                    continue
-                sentiment, sentiment_confidence = self._predict_sentiment(aspect, matrix[index:index + 1])
-                items.append(
-                    AspectSentiment(
-                        aspect=aspect,
-                        sentiment=sentiment,
-                        confidence=round(min(confidence, sentiment_confidence), 6),
-                    )
-                )
-            if not items:
-                # Jaminan kontrak: setiap ulasan minimal menghasilkan satu pasangan.
-                best = int(np.argmax(aspect_scores[index]))
-                aspect = classes[best]
-                sentiment, sentiment_confidence = self._predict_sentiment(aspect, matrix[index:index + 1])
-                items.append(
-                    AspectSentiment(
-                        aspect=aspect,
-                        sentiment=sentiment,
-                        confidence=round(min(float(aspect_scores[index, best]), sentiment_confidence), 6),
-                    )
-                )
-            results.append(Prediction(review_id=str(index), items=items))
+        # Kumpulkan (ulasan, aspek) terdeteksi per aspek agar sentimen diprediksi per batch.
+        found: dict[str, list[tuple[int, float, str, bool]]] = {}
+        for index in range(len(texts)):
+            terpilih = [column for column in range(len(classes))
+                        if float(aspect_scores[index, column]) >= self.aspect_threshold]
+            # Bila tidak ada aspek yang mencapai ambang, ulasan dicatat sebagai
+            # ulasan tanpa aspek (proposal subbab 2.6 dan 3.1.3), bukan dipaksa.
+            for column in terpilih:
+                aspect = classes[column]
+                teks, fallback = teks_aspek(clauses[index], aspect, texts[index])
+                found.setdefault(aspect, []).append(
+                    (index, float(aspect_scores[index, column]), teks, fallback))
 
+        items: list[list[AspectSentiment]] = [[] for _ in texts]
+        self.proporsi_fallback = {}
+        for aspect in classes:
+            rows = found.get(aspect, [])
+            if not rows:
+                continue
+            self.proporsi_fallback[aspect] = round(sum(r[3] for r in rows) / len(rows), 4)
+            hasil = self._predict_sentiments(aspect, self.vectorizer.transform([r[2] for r in rows]))
+            for (index, confidence, _, _), (sentiment, sentiment_confidence) in zip(rows, hasil):
+                items[index].append(AspectSentiment(
+                    aspect=aspect, sentiment=sentiment,
+                    confidence=round(min(confidence, sentiment_confidence), 6)))
+        results = [Prediction(review_id=str(index), items=per) for index, per in enumerate(items)]
         self.validate(results)
         return results
+
+    def _predict_sentiments(self, aspect: str, matrix: Any) -> list[tuple[str, float]]:
+        """Sentimen satu aspek untuk sejumlah baris masukan sekaligus."""
+        if aspect in self.constant_sentiment:
+            return [(self.constant_sentiment[aspect], 1.0)] * matrix.shape[0]
+        return [self._predict_sentiment(aspect, matrix[i:i + 1]) for i in range(matrix.shape[0])]
 
     def _predict_sentiment(self, aspect: str, row: np.ndarray) -> tuple[str, float]:
         if aspect in self.constant_sentiment:
@@ -315,6 +342,7 @@ class SklearnAspectSentimentModel(AspectSentimentModel):
                 "tfidf": dict(self.tfidf_params),
                 "aspect_threshold": self.aspect_threshold,
                 "seed": self.seed,
+                "proporsi_fallback": dict(self.proporsi_fallback),
                 "jumlah_fitur": (
                     int(len(self.vectorizer.vocabulary_)) if self.vectorizer else 0
                 ),

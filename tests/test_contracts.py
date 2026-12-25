@@ -80,3 +80,29 @@ def test_complaint_phrase_and_recommendation_shapes() -> None:
     assert phrase.example_review_ids == ("R1", "R2")
     rec = Recommendation(aspect="makanan", phrase="hambar", action="Tinjau resep")
     assert rec.evidence_review_ids == ()
+
+
+def test_kontrak_gambar_3_9_didefinisikan_di_satu_berkas() -> None:
+    """Proposal 2.8 dan Gambar 3.9: seluruh kontrak antar-lapis ada di contracts.py."""
+    import dataclasses
+
+    from rra import contracts
+    from rra.decision import priority
+
+    for nama in ("RawReview", "CleanReview", "Prediction", "AspectStat", "AspectPriority",
+                 "ComplaintPhrase", "Recommendation"):
+        kelas = getattr(contracts, nama)
+        assert dataclasses.is_dataclass(kelas) and kelas.__module__ == "rra.contracts"
+    assert priority.AspectStat is contracts.AspectStat
+
+
+def test_nilai_mentah_keragaman_ikut_tersimpan() -> None:
+    """Proposal 2.7: nilai mentah setiap komponen disimpan agar besarnya dapat diperiksa."""
+    from rra.contracts import AspectStat
+    from rra.decision.priority import PriorityEngine
+
+    stats = {a: AspectStat(a, n_total=10, n_negative=i + 1, severities=[0.5] * (i + 1), n_phrases=i * 2)
+             for i, a in enumerate(ASPECTS)}
+    hasil = {p.aspect: p for p in PriorityEngine().compute(stats)}
+    assert [hasil[a].n_phrases for a in ASPECTS] == [0, 2, 4, 6, 8]
+    assert [hasil[a].n_negative for a in ASPECTS] == [1, 2, 3, 4, 5]

@@ -6,9 +6,8 @@ Analysis (ABSA)** dengan **ekstraksi frasa keluhan dominan** untuk menghasilkan
 
 Repositori ini adalah artefak rekayasa dari skripsi:
 
-> **Rancang Bangun Sistem Analitik Ulasan Pelanggan Restoran Berbasis
-> Aspect-Based Sentiment Analysis dengan Ekstraksi Frasa Keluhan Dominan untuk
-> Rekomendasi Prioritas Perbaikan Layanan**
+> **Rancang Bangun Prototipe Web Prioritas Perbaikan Layanan Restoran
+> Berbasis Analisis Sentimen Aspek pada Ulasan Google Maps**
 
 ---
 
@@ -45,12 +44,12 @@ punya bukti yang dapat dijalankan. Penelitian memakai satu komponen model
 | Arsitektur lima lapis dengan **kontrak data tetap** | `src/rra/contracts.py`, `docs/KONTRAK.md`, `tests/test_contracts.py` |
 | Modul **skor prioritas eksplisit dan dapat diaudit** (skala tampil 0–100) | `src/rra/decision/priority.py`, komponen skor di `src/rra/storage/repository.py` |
 | **Uji sensitivitas bobot ±10%** | `src/rra/decision/sensitivity.py`, `python -m rra.cli sensitivity` |
-| **Kesesuaian dengan urutan pakar** (ρ per restoran + Wilcoxon) | `src/rra/analysis/expert.py`, `scripts/uji_pakar.py` |
+| **Kesesuaian dengan urutan dua pakar** (ρ per restoran + uji tanda, pembanding urutan volume) | `src/rra/analysis/expert.py`, `scripts/uji_pakar.py` |
 | **Katalog FR/KNF terlacak 100%** ke kasus uji | `config/kebutuhan.yaml`, `tests/test_traceability.py` |
 | **Pengujian rekayasa** unit, integrasi, sistem, peramban | `tests/`, `frontend/src/**/*.test.tsx`, `.github/workflows/ci.yml` |
 | **Iterasi prototipe 1–2** dengan Macro-F1 tercatat | `src/rra/iterations.py`, `python -m rra.cli evaluate --iterasi N` |
 | **Keputusan hipotesis H1–H3** dihitung dari bukti | `src/rra/analysis/hypotheses.py`, halaman Kesimpulan |
-| Kinerja **non-fungsional terukur** | `scripts/benchmark.py` → `reports/benchmark.json` |
+| Kinerja **non-fungsional terukur** | `python -m rra.cli benchmark` → `reports/benchmark.json` |
 
 Rincian argumentasi, gap penelitian, dan perbandingan dengan penelitian
 terdekat: [`docs/NOVELTY_DAN_GAP.md`](docs/NOVELTY_DAN_GAP.md).
@@ -90,7 +89,7 @@ python -m rra.cli sample-data --n 2000 --seed 42
 python -m rra.cli run
 
 # 3. Evaluasi komponen model (validasi silang, pendukung)
-python -m rra.cli evaluate --folds 10 --out reports/evaluasi.json
+python -m rra.cli evaluate --folds 5 --out reports/evaluasi.json
 
 # 4. Ukur kinerja non-fungsional
 python -m rra.cli benchmark --repeat 5
@@ -119,7 +118,7 @@ Kebutuhan, Desain, Iterasi, Hasil, Pengujian, Validasi Pakar, Kesimpulan.
 Bukti tiap halaman dibuat dengan:
 
 ```bash
-python scripts/pilih_restoran.py --tulis                   # sampel 8 restoran (butuh data/raw/maps)
+python scripts/pilih_restoran.py                           # periksa kriteria 8 restoran sampel
 python -m rra.cli evaluate --iterasi 1 --catatan "awal"     # catatan iterasi prototipe
 python -m rra.cli benchmark --repeat 5                       # KNF-01
 python -m rra.cli sensitivity --out reports/sensitivitas.json
@@ -142,45 +141,77 @@ Berkas keluaran ditulis ke:
 python scripts/import_reviews.py --input ~/unduhan/maps_export.csv \
     --text-column reviewText --rating-column stars
 
-# Siapkan berkas kerja anotasi untuk dua pemberi label
-python scripts/make_annotation_template.py --overlap 500 --each 500
+# Siapkan berkas kerja anotasi: 500 ulasan peneliti (100 pilot) + 100 ulasan anotator kedua
+python scripts/make_annotation_template.py
+# Pilot sebaran kelas pada 100 ulasan pertama (tambahan purposive bila kelas < 20)
+python scripts/pilot_sebaran.py
 
 # Hitung kesepakatan antar-pemberi label (WAJIB dilaporkan di Bab IV)
 python scripts/compute_kappa.py --first data/reference/anotator_1.csv \
     --second data/reference/anotator_2.csv --out reports/kappa.json
 
-# Gabungkan menjadi data berlabel
-python scripts/merge_labels.py
+# Gabungkan menjadi data berlabel (keputusan diskusi diisi di pertentangan.csv)
+python scripts/merge_labels.py --lengkap
 ```
 
 Panduan anotasi lengkap: [`docs/ANOTASI.md`](docs/ANOTASI.md).
 
-### 5.1 Mengambil data langsung dari Google Maps
+### 5.1 Dari hasil scraping sampai prioritas per restoran
 
-Bila data belum ada, gunakan skrip akuisisi berbasis **Brave + Playwright**:
+Alur mengikuti proposal Bab III: pengumpulan data, anotasi 500 ulasan (pilot sebaran kelas
+pada 100 ulasan pertama, 100 ulasan dilabeli ulang anotator kedua untuk κ), lalu iterasi
+prototipe dengan Macro-F1 validasi silang lima lipatan.
+
+```bash
+# 1. tandai ulasan (tanpa teks, simbol saja, duplikat, luar 2021–2026, terjemahan) + rekap kandidat
+python scripts/scraping/siapkan_ulasan.py
+# 2. sampel 8 restoran ditetapkan sesuai Tabel 3.1 proposal (docs/AKUISISI_DATA.md 1.1); periksa kriterianya
+python scripts/pilih_restoran.py
+# 3. tulis data/raw/reviews.csv (625 ulasan sah terbaru per restoran) dan reports/tabel_3_1.md
+python scripts/scraping/siapkan_ulasan.py
+# 4. anotasi (docs/ANOTASI.md): berkas kerja, pilot sebaran kelas, κ, lalu gabungkan
+python scripts/make_annotation_template.py
+python scripts/pilot_sebaran.py
+python scripts/compute_kappa.py --first data/reference/anotator_1.csv \
+    --second data/reference/anotator_2.csv --out reports/kappa.json
+python scripts/merge_labels.py --lengkap
+# 5. Macro-F1 validasi silang lima lipatan (benih 42) dan analisis per restoran
+python -m rra.cli evaluate --iterasi 1 --catatan "prototipe iterasi 1"
+python -m rra.cli run
+# 6. halaman http://127.0.0.1:8000/hasil/restoran (API: /api/v1/prioritas/restoran)
+python -m rra.cli serve
+```
+
+### 5.2 Mengambil data langsung dari Google Maps
+
+Bila data belum ada, ambil dulu ulasan restoran aktif dengan **Playwright** (Chromium,
+atau Brave lewat `--cdp`):
 
 ```bash
 # sekali saja: browser Chromium untuk Playwright
-.venv/bin/playwright install chromium
+.venv/bin/python -m playwright install chromium
 
 # WAJIB sekali: login manual (Google membatasi 10 ulasan untuk pengunjung anonim)
 .venv/bin/python scripts/scraping/scrape_maps.py --login
 
-# uji: 2 restoran × 60 ulasan
-.venv/bin/python scripts/scraping/scrape_maps.py --pilot
+# verifikasi tempat: sematkan url + nama_maps (baris CEK/GAGAL diisi manual), lalu commit
+.venv/bin/python scripts/scraping/resolve_tempat.py --terapkan
 
-# penuh: 25 restoran × 400 ulasan (daftar di config/restaurants.csv)
-.venv/bin/python scripts/scraping/scrape_maps.py
+# uji kecil: selector, teks utuh, ulasan tanpa teks ikut tersimpan
+.venv/bin/python scripts/scraping/scrape_maps.py --only r01 --maks-kartu 200
+
+# penuh, dicicil: urut "Terbaru", gulir sampai ulasan sebelum 2021 muncul atau habis,
+# batas pengaman 3.000 kartu per restoran
+.venv/bin/python scripts/scraping/scrape_maps.py --only r01,r02,r03,r04
 
 # alternatif: menumpang Brave yang sudah login (port debug)
-.venv/bin/python scripts/scraping/scrape_maps.py --cdp http://127.0.0.1:9222
-
-# bersihkan + rekap (duplikat, noise, presisi tanggal, sebaran tahun)
-.venv/bin/python scripts/scraping/preprocess_reviews.py
+.venv/bin/python scripts/scraping/scrape_maps.py --cdp http://127.0.0.1:9222 --only r01
 ```
 
-Keluaran: `data/raw/maps/*.jsonl` (mentah) dan `data/processed/scraping/reviews_clean.csv`
-(siap diimpor). Rencana sampel 25 × 400, kriteria inklusi/eksklusi, dan kendali mutu:
+Scraper hanya mengambil restoran yang kolom `url`-nya terisi dan judul tempatnya cocok.
+Keluaran: `data/raw/maps/<kode>_hasil.jsonl` dan `<kode>_hasil.meta.json` (status, alasan berhenti).
+Lanjutkan dengan langkah 1–3 bagian 5.1. Jangan jalankan `konsolidasi_data.py` (memotong ke
+400 ulasan). Aturan berhenti, kriteria inklusi/eksklusi, dan kendali mutu:
 [`docs/AKUISISI_DATA.md`](docs/AKUISISI_DATA.md).
 
 ## 6. Struktur repositori
@@ -192,7 +223,7 @@ restaurant-review-analytics/
 │   ├── default.yaml              konfigurasi dasar (semua jalur & parameter)
 │   ├── model_svm.yaml            parameter SVM + TF-IDF
 │   ├── kebutuhan.yaml            katalog FR/KNF dan kasus uji (satu sumber)
-│   └── restaurants.csv           kandidat restoran; kolom sampel diisi pilih_restoran.py
+│   └── restaurants.csv           kandidat restoran; kolom sampel ditetapkan peneliti
 ├── data/
 │   ├── raw/                      data mentah
 │   ├── reference/                data berlabel acuan
@@ -234,7 +265,7 @@ pytest tests -q
 | `test_preprocess.py` | praproses Bahasa Indonesia: negasi, batas klausa, singkatan |
 | `test_models.py` | komponen SVM memenuhi kontrak & memuat metadata tampilan |
 | `test_sensitivity.py` | peringkat stabil terhadap geseran bobot ±10% |
-| `test_expert.py` | ρ Spearman per restoran, uji Wilcoxon, kesesuaian peringkat 1 |
+| `test_expert.py` | ρ Spearman per restoran, uji tanda, uji tanda berpasangan, Kendall W, kesesuaian peringkat 1 |
 | `test_data_scope.py` | kandidat aktif, pemilihan sampel purposive 8 restoran, target min(tersedia, 625) |
 | `test_agreement.py` | κ Cohen tingkat aspek dan sentimen |
 | `test_iterations.py` | catatan iterasi prototipe dan selisih Macro-F1 |
@@ -256,7 +287,7 @@ Hipotesis, kriteria kelulusan, dan kebutuhan non-fungsional:
 | Berkas | Sumber di repositori |
 |---|---|
 | Tabel kebutuhan fungsional | `src/rra/cli.py`, `src/rra/decision/module.py` |
-| Tabel kebutuhan non-fungsional | `scripts/benchmark.py`, `docs/PENGUJIAN.md` |
+| Tabel kebutuhan non-fungsional | `src/rra/cli.py` (benchmark), `docs/PENGUJIAN.md` |
 | Angka kinerja model (Bab IV) | `reports/evaluasi.json` |
 | Nilai Cohen's κ (Bab IV) | `reports/kappa.json` |
 | Gambar arsitektur berlapis | `docs/ARSITEKTUR.md` |

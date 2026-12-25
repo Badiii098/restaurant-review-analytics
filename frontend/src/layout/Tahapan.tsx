@@ -10,7 +10,7 @@ export const DAFTAR_TAHAP = [
   { jalur: "/iterasi", judul: "Prototipe & Iterasi", ket: "Macro-F1, iterasi 1–2" },
   { jalur: "/hasil", judul: "Hasil & Prioritas", ket: "skor 0–100" },
   { jalur: "/pengujian", judul: "Pengujian", ket: "unit, integrasi, sistem" },
-  { jalur: "/pakar", judul: "Validasi Pakar", ket: "Spearman, Wilcoxon" },
+  { jalur: "/pakar", judul: "Validasi Pakar", ket: "Spearman, uji tanda" },
   { jalur: "/kesimpulan", judul: "Kesimpulan", ket: "H1–H3" },
 ] as const;
 

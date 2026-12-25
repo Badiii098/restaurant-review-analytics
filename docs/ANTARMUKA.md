@@ -15,13 +15,13 @@ python -m rra.cli serve                                            # http://127.
 |---|---|---|---|
 | `/` | Ringkasan | alur penelitian, statistik utama, keputusan H1–H3 | `hasil`, `data`, `hipotesis` |
 | `/data` | Pengumpulan data | kandidat, sampel purposive 8 restoran, target, sebaran ulasan dan rating | `data` |
-| `/anotasi` | Anotasi data | progres terhadap 500 ulasan, κ aspek dan sentimen | `anotasi` |
+| `/anotasi` | Anotasi data | progres terhadap 500 ulasan, κ empat kategori keseluruhan dan per aspek | `anotasi` |
 | `/kebutuhan` | Analisis kebutuhan | matriks FR/KNF → kasus uji → status lulus | `kebutuhan` |
 | `/desain` | Desain cepat | lima lapis, tabel kontrak, bobot | `desain` |
 | `/iterasi` | Prototipe & iterasi | Macro-F1 iterasi 1 vs 2, F1 per aspek, catatan perbaikan | `iterasi` |
 | `/hasil` | Hasil & prioritas | peringkat 0–100, frasa keluhan, rekomendasi, sensitivitas, hitung ulang | `hasil/terakhir`, `sensitivitas`, `POST analisis` |
 | `/pengujian` | Pengujian | jumlah uji, kasus per tingkat, KNF-01 per ulangan vs batas 60 s | `pengujian` |
-| `/pakar` | Validasi pakar | ρ per restoran vs 0,60, median, p Wilcoxon, kesesuaian peringkat 1 | `pakar` |
+| `/pakar` | Validasi pakar | ρ per restoran vs 0,60, median, p uji tanda, kesesuaian peringkat 1 | `pakar` |
 | `/kesimpulan` | Analisis & kesimpulan | H0/H1, statistik uji, rekomendasi bila H0 tidak ditolak | `hipotesis` |
 
 ## Prinsip
@@ -48,5 +48,3 @@ python -m rra.cli serve                                            # http://127.
 | `frontend/src/pages/*` | Satu berkas per halaman/tahap |
 | `frontend/src/components/Grafik.tsx` | Grafik batang SVG (satu/dua seri, garis acuan, tooltip) |
 | `frontend/src/styles/tokens.css` | Token warna terang/gelap; satu-satunya tempat warna ditulis |
-
-Antarmuka Streamlit iterasi pertama diarsipkan di `scripts/arsip/streamlit/`.

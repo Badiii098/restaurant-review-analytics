@@ -10,7 +10,7 @@ export function AnotasiPage() {
   return (
     <>
       <Kepala no={2} judul="Anotasi data">
-        Dua anotator melabeli 500 ulasan yang sama secara terpisah (aspek dan sentimen). Kesepakatan diukur dengan κ Cohen; tafsiran mengikuti Landis &amp; Koch (1977).
+        Peneliti melabeli 500 ulasan; 100 di antaranya (20%) dilabeli terpisah oleh anotator kedua. Setiap pasangan ulasan dan aspek diberi satu dari empat kategori (tidak dibahas, positif, netral, negatif), lalu kesepakatannya diukur dengan κ Cohen secara keseluruhan dan per aspek; tafsiran mengikuti Landis &amp; Koch (1977).
       </Kepala>
       <Muat q={q}>{(d) => (
         <>
@@ -25,10 +25,10 @@ export function AnotasiPage() {
           </Kartu>
           <Kartu judul="Kesepakatan antar-anotator (κ Cohen)" className="mt">
             {d.status !== "selesai" || !d.kappa ? <BelumTersedia langkah={d.langkah} /> : (
-              <table><thead><tr><th>Tingkat</th><th className="num">n</th><th className="num">Kesepakatan teramati</th><th className="num">κ</th><th>Tafsiran</th></tr></thead>
-                <tbody>{[d.kappa.aspek, d.kappa.sentimen].map((k) => (
-                  <tr key={k.tingkat}><td style={{ textTransform: "capitalize" }}>{k.tingkat}</td><td className="num">{angka(k.n)}</td>
-                    <td className="num">{k.kesepakatan_teramati !== undefined ? angka(k.kesepakatan_teramati, 3) : "—"}</td>
+              <table><thead><tr><th>Cakupan</th><th className="num">n pasangan</th><th className="num">Kesepakatan teramati</th><th className="num">κ</th><th>Tafsiran</th></tr></thead>
+                <tbody>{[["Keseluruhan", d.kappa.keseluruhan] as const, ...Object.entries(d.kappa.per_aspek)].map(([nama, k]) => (
+                  <tr key={nama}><td style={{ textTransform: "capitalize" }}>{nama}</td><td className="num">{angka(k.n)}</td>
+                    <td className="num">{angka(k.kesepakatan_teramati, 3)}</td>
                     <td className="num"><b>{angka(k.kappa, 3)}</b></td><td>{k.tafsiran}</td></tr>
                 ))}</tbody></table>
             )}

@@ -105,10 +105,21 @@ Tahap kunci:
 | Aspek | Keterangan |
 |---|---|
 | Berkas | `models/base.py`, `models/sklearn_base.py`, `models/svm_model.py`, `models/registry.py` |
-| Masukan | `TrainingExample` |
+| Masukan | `TrainingExample` beserta klausa bersih tiap ulasan |
 | Keluaran | `Prediction` per ulasan (multilabel aspek + sentimen per aspek) |
 | Kontrak | kelas dasar `AspectSentimentModel` menetapkan `fit`, `predict`, `predict_with_ids`, `name`, `display_name`, `description` |
 | Alasan | memisahkan algoritma dari lapis lain lewat kontrak `AspectSentimentModel`, sehingga lapis keputusan dan antarmuka tidak bergantung pada rincian SVM. Penelitian memakai satu komponen: TF-IDF + SVM linear. |
+
+Deteksi aspek membaca TF-IDF seluruh ulasan. Sentimen setiap aspek dibaca dari
+gabungan klausa yang memuat kata penanda aspek itu (`preprocess.resources.teks_aspek`),
+sehingga pada "makanannya enak, tapi parkirnya susah" model sentimen makanan
+hanya membaca "makanannya enak". Bila tidak ada klausa yang cocok, seluruh ulasan
+dipakai, dan proporsinya dilaporkan pada `describe()["proporsi_fallback"]`
+(proposal subbab 2.6).
+
+Ulasan yang seluruh aspeknya di bawah ambang 0,5 dicatat sebagai **ulasan tanpa
+aspek** (`Prediction.items` kosong), tidak dipaksa memiliki aspek. Jumlahnya
+ditulis ke `reports/temuan_bab4.json`.
 
 Komponen dialamatkan lewat nama pada konfigurasi (`model.name: svm`), bukan
 lewat impor langsung di kode pemanggil. Parameter SVM disimpan di
@@ -148,9 +159,9 @@ model tidak merambat ke skor prioritas tanpa kendali.
 Alur: klausa per aspek → calon frasa (n-gram yang **tidak** melintasi batas
 klausa) → saringan frasa → pembobotan TF-IDF → peringkat.
 
-Penyaringan berlapis: klausa harus memuat (1) kata penanda aspek **dan**
-indikasi keluhan, atau (2) hanya kata penanda aspek; bila keduanya tidak
-terpenuhi barulah seluruh klausa ulasan dipakai sebagai jaring pengaman.
+Saringan (proposal subbab 2.7): hanya klausa yang memuat kata penanda aspek
+**dan** dinilai bernada keluhan oleh leksikon yang menjadi bahan frasa. Tidak
+ada jaring pengaman; aspek tanpa klausa keluhan tidak memiliki frasa.
 Frasa satu kata yang hanya mengulang kata penanda aspek dibuang, karena
 "harga" pada aspek harga tidak memberi informasi apa pun.
 
@@ -158,6 +169,16 @@ Pencocokan kata penanda aspek dilakukan **per kata**, bukan substring, dengan
 akhiran yang diizinkan terbatas (`-nya, -ku, -mu, -lah, -kah`). Alasannya
 konkret: pencocokan substring membuat kata `menu` cocok dengan `menunggu`,
 sehingga keluhan pelayanan masuk ke daftar aspek makanan.
+
+Daftar penanda ada di `preprocess/resources.py` dan mengikuti Lampiran 1 naskah:
+`ASPECT_KEYWORDS` (selalu satu aspek), `FRASA_PENANDA` (dibaca utuh, mis. "tempat
+parkir"), dan `KATA_BERGANTUNG` (aspeknya ditentukan benda di klausa yang sama,
+mis. "meja kotor" fasilitas, "ruangan kotor" suasana). Negasi yang menempel
+("kurang_ramah") tetap dikenali.
+
+Peringkat, frasa, dan rekomendasi dihitung dua kali dengan cara yang sama: untuk
+gabungan seluruh ulasan dan untuk setiap restoran (`decision/per_restoran.py`).
+Di basis data, kolom `restaurant` kosong berarti hasil gabungan.
 
 Penamaan yang dipakai adalah **"frasa keluhan dominan"**, bukan "akar
 masalah". Frekuensi menunjukkan sesuatu yang menonjol, bukan hubungan sebab
@@ -171,7 +192,7 @@ Prioritas(a) = w₁ · Volume(a) + w₂ · Keparahan(a) + w₃ · Keragaman(a)
 
 | Komponen | Definisi | Rentang |
 |---|---|---|
-| Volume | proporsi keluhan aspek terhadap seluruh keluhan | dinormalisasi min–maks ke [0, 1] |
+| Volume | jumlah ulasan negatif pada aspek | dinormalisasi min–maks ke [0, 1] |
 | Keparahan | rata-rata keparahan ulasan negatif pada aspek itu | sudah [0, 1] secara alami |
 | Keragaman | banyaknya frasa keluhan berbeda, dinormalisasi | dinormalisasi min–maks ke [0, 1] |
 

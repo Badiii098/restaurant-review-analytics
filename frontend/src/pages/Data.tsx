@@ -11,21 +11,21 @@ export function DataPage() {
   return (
     <>
       <Kepala no={1} judul="Pengumpulan data">
-        Ulasan publik Google Maps berbahasa Indonesia. Sampel dipilih secara purposive: urut jumlah ulasan dalam rentang tahun, paling banyak dua restoran per kategori.
+        Ulasan publik Google Maps berbahasa Indonesia. Sampel dipilih secara purposive: masih aktif di Google Maps, minimal 300 ulasan, dan satu restoran per kategori.
       </Kepala>
       <Muat q={q}>{(d) => (
         <>
           {d.data_contoh ? <div className="peringatan">Data yang dimuat adalah data contoh (sintetis).</div> : null}
           <div className="grid grid-4">
-            <Stat nilai={angka(d.kandidat)} label="Restoran kandidat aktif" />
+            <Stat nilai={angka(d.kandidat)} label="Restoran kandidat ditelusuri" />
             <Stat nilai={angka(d.sampling.n)} label="Restoran sampel" />
             <Stat nilai={`${d.sampling.rentang_tahun[0]}–${d.sampling.rentang_tahun[1]}`} label="Rentang tahun ulasan" />
             <Stat nilai={angka(d.ulasan.total)} label="Ulasan pada berkas analisis" />
           </div>
           <Kartu judul="Sampel delapan restoran" className="mt"
                  sub={<>Target per restoran = min(ulasan tersedia, {angka(d.sampling.batas_target)}). Maksimal {d.sampling.maks_per_kategori} restoran per kategori.</>}>
-            {d.sampling.restoran.length === 0 ? <BelumTersedia judul="Pemilihan sampel menunggu data mentah."
-              langkah={`letakkan data/raw/maps/<kode>_hasil.jsonl lalu ${d.sampling.langkah}`} /> : (
+            {d.sampling.restoran.length === 0 ? <BelumTersedia judul="Sampel belum ditetapkan."
+              langkah={d.sampling.langkah} /> : (
               <div className="tabel-wrap"><table>
                 <thead><tr><th>Kode</th><th>Restoran</th><th>Kota</th><th>Kategori</th><th className="num">Tersedia</th><th className="num">Target</th></tr></thead>
                 <tbody>{d.sampling.restoran.map((r) => (
@@ -33,7 +33,7 @@ export function DataPage() {
                     <td className="num">{angka(r.tersedia)}</td><td className="num">{angka(r.target)}</td></tr>
                 ))}</tbody>
               </table>
-              <p className="kecil">{d.sampling.ditetapkan ? "Sampel sudah ditetapkan di config/restaurants.csv." : `Usulan otomatis; tetapkan dengan ${d.sampling.langkah}.`} Target total {angka(d.sampling.target_total)} ulasan.</p></div>
+              <p className="kecil">Sampel ditetapkan di config/restaurants.csv. Target total {angka(d.sampling.target_total)} ulasan.</p></div>
             )}
           </Kartu>
           <div className="grid grid-2 mt">

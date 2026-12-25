@@ -1,8 +1,9 @@
 """Tabel aturan rekomendasi tindakan.
 
-Aturan disusun berdasarkan kerangka DINESERV (Stevens dkk., 1995) dan
-dinyatakan sebagai tabel yang dapat dibaca manusia, sehingga pengelola
-restoran maupun penguji dapat memeriksa dasar setiap rekomendasi.
+Aturan disusun peneliti dari cakupan aspek pada proposal subbab 2.2 dan
+disimpan sebagai berkas aturan yang dapat dibaca manusia
+(``config/aturan_rekomendasi.yaml``), sehingga pengelola restoran maupun
+penguji dapat memeriksa dasar setiap rekomendasi tanpa membaca kode.
 
 Tabel ini sengaja **tidak** dihasilkan oleh model. Rekomendasi tindakan
 adalah pengetahuan domain, bukan pola statistik; menyerahkannya kepada
@@ -11,61 +12,38 @@ model akan membuat sistem sulit dipertanggungjawabkan.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Sequence
 
-#: Untuk setiap aspek: daftar (kata kunci, tindakan) yang diperiksa berurutan.
-RULES: dict[str, list[tuple[tuple[str, ...], str]]] = {
-    "makanan": [
-        (("hambar", "tidak_enak", "kurang"), "Meninjau standar bumbu dan resep pada tiap shift dapur agar rasa konsisten."),
-        (("asin", "terlalu_asin"), "Menetapkan takaran baku garam dan melakukan pencicipan sebelum penyajian."),
-        (("basi", "bau", "tidak_segar"), "Memeriksa rantai penyimpanan bahan dan menetapkan batas waktu penyajian."),
-        (("keras", "lembek", "mentah"), "Meninjau waktu dan suhu pemasakan pada menu yang paling sering dikeluhkan."),
-        (("dingin",), "Menyiapkan penghangat sajian dan menetapkan batas waktu antar sebelum diantar ke meja."),
-        (("porsi", "kecil", "sedikit"), "Meninjau ulang takaran porsi dan menyesuaikannya dengan harga jual."),
-        (("sambal",), "Meninjau resep sambal dan menyediakan varian tingkat kepedasan."),
-    ],
-    "pelayanan": [
-        (("lambat", "lama", "menunggu", "nunggu"), "Meninjau jumlah tenaga kerja pada jam sibuk dan mengevaluasi alur penerimaan pesanan."),
-        (("salah", "keliru", "tertukar"), "Menerapkan pemeriksaan ulang pesanan sebelum disajikan dan menambah verifikasi pada sistem pesanan."),
-        (("cuek", "tidak_tanggap", "tidak_ramah"), "Menyelenggarakan pelatihan keramahan dan menetapkan standar penyambutan tamu."),
-        (("antre", "mengantre"), "Menambah loket atau menerapkan sistem antrean digital pada jam padat."),
-    ],
-    "harga": [
-        (("mahal", "kemahalan", "tidak_sepadan", "tidak_sebanding"), "Meninjau ulang struktur harga dan menyajikan porsi contoh agar nilai terlihat jelas."),
-        (("porsi", "kecil"), "Menyesuaikan takaran porsi terhadap harga, atau menawarkan ukuran alternatif."),
-        (("biaya", "tagihan", "total"), "Memeriksa transparansi daftar harga dan kejelasan rincian tagihan."),
-    ],
-    "suasana": [
-        (("panas", "gerah", "ac"), "Memeriksa kapasitas pendingin ruangan dan sirkulasi udara pada area utama."),
-        (("kotor", "jorok", "berdebu"), "Menyusun jadwal pembersihan rutin dan menambah pemeriksaan kebersihan berkala."),
-        (("berisik", "ramai", "bising"), "Meninjau tata letak ruang dan mempertimbangkan peredam suara pada area yang paling ramai."),
-        (("bau", "apek", "tidak_sedap"), "Memeriksa sistem pembuangan udara dan menambah pengharum ruangan berkala."),
-        (("sempit", "sesak"), "Meninjau ulang tata letak meja untuk memberi jarak antartamu yang memadai."),
-    ],
-    "fasilitas": [
-        (("parkir", "sempit"), "Meninjau penataan area parkir dan menjajaki kerja sama lahan parkir tambahan."),
-        (("toilet", "kotor", "bau"), "Menerapkan jadwal pembersihan toilet berkala yang tercatat dan menambah perlengkapan kebersihan."),
-        (("wifi", "lambat", "lemot", "tidak_kencang"), "Meningkatkan kapasitas jaringan dan menempatkan titik akses tambahan."),
-        (("kursi", "tempat_duduk", "meja", "sempit"), "Meninjau jumlah dan penataan tempat duduk agar lebih lapang."),
-        (("colokan", "charger", "tidak_ada"), "Menambah titik colokan listrik pada area yang paling sering digunakan."),
-    ],
-}
+import yaml
 
+#: Berkas aturan yang dapat dibaca (proposal subbab 2.7).
+BERKAS_ATURAN = Path(__file__).resolve().parents[3] / "config" / "aturan_rekomendasi.yaml"
+
+
+def muat_aturan(path: Path = BERKAS_ATURAN) -> tuple[
+        dict[str, list[tuple[tuple[str, ...], str]]], dict[str, str]]:
+    """Baca aturan rekomendasi dan tindakan cadangan dari berkas YAML."""
+    isi = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    aturan = {
+        str(aspek): [(tuple(str(k) for k in r["kata_kunci"]), str(r["tindakan"])) for r in daftar]
+        for aspek, daftar in (isi.get("aturan") or {}).items()
+    }
+    return aturan, {str(k): str(v) for k, v in (isi.get("cadangan") or {}).items()}
+
+
+#: Untuk setiap aspek: daftar (kata kunci, tindakan) yang diperiksa berurutan.
 #: Tindakan cadangan bila tidak ada kata kunci yang cocok.
-FALLBACK: dict[str, str] = {
-    "makanan": "Meninjau mutu sajian pada menu yang paling sering dikeluhkan.",
-    "pelayanan": "Meninjau alur pelayanan dan menetapkan standar waktu layanan.",
-    "harga": "Meninjau kesesuaian harga terhadap mutu dan porsi yang diberikan.",
-    "suasana": "Meninjau kenyamanan ruang pada jam operasional tersibuk.",
-    "fasilitas": "Meninjau kelengkapan dan perawatan fasilitas pendukung.",
-}
+RULES, FALLBACK = muat_aturan()
 
 
 def recommend_action(aspect: str, phrase: str) -> str:
     """Tentukan tindakan perbaikan untuk sebuah aspek dan frasa keluhan."""
-    text = f" {phrase.lower()} "
+    # Frasa ditampilkan dengan spasi ("tidak enak"), sedangkan kata kunci pada berkas
+    # aturan memakai garis bawah ("tidak_enak"); keduanya disamakan sebelum dicocokkan.
+    text = f" {phrase.lower().replace('_', ' ')} "
     for keywords, action in RULES.get(aspect, []):
-        for keyword in keywords:
+        for keyword in (k.replace("_", " ") for k in keywords):
             if f" {keyword} " in text or keyword in text:
                 return action
     return FALLBACK.get(

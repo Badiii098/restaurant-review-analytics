@@ -16,7 +16,7 @@ from typing import Any, Sequence
 import pandas as pd
 
 from rra.config import Config
-from rra.contracts import CleanReview, Prediction, RawReview, TrainingExample
+from rra.contracts import AspectSentiment, CleanReview, Prediction, RawReview, TrainingExample
 from rra.decision.module import DecisionModule, DecisionOutput
 from rra.io_layer.loader import ReviewLoader, describe_dataset, load_training_examples
 from rra.models.base import AspectSentimentModel
@@ -40,6 +40,15 @@ class PipelineOutput:
     data_quality: dict[str, Any] = field(default_factory=dict)
     timings: dict[str, float] = field(default_factory=dict)
     model_info: dict[str, Any] = field(default_factory=dict)
+    #: Jumlah ulasan berlabel yang benar-benar dipakai melatih model.
+    n_labels: int = 0
+    #: Jumlah ulasan yang prediksinya diganti label anotasi sebelum modul keputusan.
+    n_label_dipakai: int = 0
+
+
+def sumber_label(cfg: Config) -> str:
+    """Asal label yang melatih komponen model (``"final"``: 500 ulasan berlabel, subbab 3.1.4)."""
+    return str(cfg.get("labels.sumber", "final"))
 
 
 class Pipeline:
@@ -65,7 +74,8 @@ class Pipeline:
         return ReviewLoader.from_csv(path)
 
     def load_labels(self) -> list[TrainingExample]:
-        path = self.cfg.path("paths.reference") / "labels.csv"
+        path = (self.cfg.path("labels.file") if "labels.file" in self.cfg
+                else self.cfg.path("paths.reference") / "labels.csv")
         if not path.exists():
             raise PipelineError(
                 f"Berkas label tidak ditemukan: {path}\n"
@@ -101,12 +111,16 @@ class Pipeline:
 
     @staticmethod
     def training_arrays(
-        examples: Sequence[TrainingExample], clean_lookup: dict[str, str]
-    ) -> tuple[list[str], list[list[str]], list[dict[str, str]]]:
-        """Susun deret teks dan label yang sejajar untuk pelatihan."""
+        examples: Sequence[TrainingExample],
+        clean_lookup: dict[str, str],
+        clause_lookup: dict[str, Sequence[str]] | None = None,
+    ) -> tuple[list[str], list[list[str]], list[dict[str, str]], list[list[str]]]:
+        """Susun deret teks, label, dan klausa yang sejajar untuk pelatihan."""
+        clause_lookup = clause_lookup or {}
         texts: list[str] = []
         aspects: list[list[str]] = []
         sentiments: list[dict[str, str]] = []
+        clauses: list[list[str]] = []
         for example in examples:
             text = clean_lookup.get(example.review_id)
             if not text:
@@ -114,7 +128,31 @@ class Pipeline:
             texts.append(text)
             aspects.append(list(example.aspects))
             sentiments.append(dict(example.sentiments))
-        return texts, aspects, sentiments
+            clauses.append(list(clause_lookup.get(example.review_id, ())))
+        return texts, aspects, sentiments, clauses
+
+    @staticmethod
+    def label_menggantikan_prediksi(
+        predictions: Sequence[Prediction], examples: Sequence[TrainingExample]
+    ) -> tuple[list[Prediction], int]:
+        """Ganti prediksi ulasan berlabel dengan label anotasinya (keyakinan 1,0).
+
+        Ulasan yang dianotasi tanpa aspek juga diganti: hasilnya tanpa aspek.
+        """
+        label = {e.review_id: e for e in examples}
+        hasil: list[Prediction] = []
+        diganti = 0
+        for prediction in predictions:
+            contoh = label.get(prediction.review_id)
+            if contoh is None:
+                hasil.append(prediction)
+                continue
+            hasil.append(Prediction(review_id=prediction.review_id, items=[
+                AspectSentiment(aspect=a, sentiment=contoh.sentiments.get(a, "netral"),
+                                confidence=1.0)
+                for a in contoh.aspects]))
+            diganti += 1
+        return hasil, diganti
 
     # ------------------------------------------------------------------ #
     # Alur penuh
@@ -135,30 +173,37 @@ class Pipeline:
         timings["03_muat_label"] = round(time.perf_counter() - t0, 4)
 
         clean_lookup = {item.review_id: item.text_clean for item in cleaned}
-        texts, aspects, sentiments = self.training_arrays(examples, clean_lookup)
+        clause_lookup = {item.review_id: item.clauses for item in cleaned}
+        texts, aspects, sentiments, clauses = self.training_arrays(
+            examples, clean_lookup, clause_lookup)
         if not texts:
             raise PipelineError(
-                "Tidak ada contoh latih yang dapat dipasangkan dengan teks bersih. "
-                "Pastikan berkas label memuat review_id yang ada pada berkas ulasan."
+                "Tidak ada contoh latih: belum ada label untuk ulasan yang dipakai. Selesaikan "
+                "anotasi, lalu jalankan python scripts/merge_labels.py --lengkap."
             )
 
         t0 = time.perf_counter()
         component = model if model is not None else self.build_model_instance()
-        component.fit(texts, aspects, sentiments)
+        component.fit(texts, aspects, sentiments, clauses=clauses)
         timings["04_latih_model"] = round(time.perf_counter() - t0, 4)
 
         t0 = time.perf_counter()
         predictions = component.predict_with_ids(
-            [item.text_clean for item in cleaned], [item.review_id for item in cleaned]
+            [item.text_clean for item in cleaned], [item.review_id for item in cleaned],
+            clauses=[list(item.clauses) for item in cleaned],
         )
         timings["05_klasifikasi"] = round(time.perf_counter() - t0, 4)
+
+        # Untuk ulasan berlabel, modul keputusan memakai label anotasi agar
+        # prediksi in-sample tidak dipakai (proposal subbab 2.13).
+        predictions, n_label_dipakai = self.label_menggantikan_prediksi(predictions, examples)
 
         t0 = time.perf_counter()
         decision = self.decision_module.run(
             reviews,
             predictions,
             clean_text=clean_lookup,
-            clauses={item.review_id: item.clauses for item in cleaned},
+            clauses=clause_lookup,
             model_name=component.name,
         )
         timings["06_modul_keputusan"] = round(time.perf_counter() - t0, 4)
@@ -172,6 +217,8 @@ class Pipeline:
             predictions=predictions,
             clean_reviews=cleaned,
             data_quality=describe_dataset(reviews, label="data_ulasan"),
+            n_labels=len(texts),
+            n_label_dipakai=n_label_dipakai,
             timings=timings,
             model_info=component.describe(),
         )
@@ -196,6 +243,7 @@ class Pipeline:
                     "keragaman": item.diversity,
                     "jumlah_keluhan": item.n_negative,
                     "jumlah_dibahas": item.n_total,
+                    "jumlah_frasa_unik": item.n_phrases,
                 }
             )
         return pd.DataFrame(rows)
