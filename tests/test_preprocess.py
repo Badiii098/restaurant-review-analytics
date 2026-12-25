@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from rra.preprocess.cleaner import TextCleaner, ngrams
-from rra.preprocess.resources import CLAUSE_CONNECTORS, klausa_cocok, teks_aspek
+from rra.preprocess.resources import ASPECT_KEYWORDS, CLAUSE_CONNECTORS, klausa_cocok, teks_aspek
 
 pytestmark = pytest.mark.kasus("U-02")
 
@@ -178,3 +178,18 @@ def test_teks_aspek_menggabungkan_beberapa_klausa() -> None:
 def test_teks_aspek_fallback_ke_seluruh_ulasan() -> None:
     assert teks_aspek(["suka sekali"], "harga", "seluruh ulasan") == ("seluruh ulasan", True)
     assert teks_aspek([], "harga", "seluruh ulasan") == ("seluruh ulasan", True)
+
+
+def test_pujian_dan_keluhan_dengan_kata_baik_tidak_hilang(cleaner: TextCleaner) -> None:
+    assert cleaner.clean("pelayanan baik") == "pelayanan baik"
+    assert cleaner.clean("pelayanan tidak baik") == "pelayanan tidak_baik"
+
+
+def test_td_berarti_tadi_bukan_negasi(cleaner: TextCleaner) -> None:
+    assert "tidak" not in cleaner.clean("td makan di sini enak")
+
+
+def test_terima_kasih_bukan_aspek_pelayanan_dan_antri_termasuk(cleaner: TextCleaner) -> None:
+    kunci = ASPECT_KEYWORDS["pelayanan"]
+    assert not klausa_cocok(cleaner.clean("terima kasih 🙏"), kunci)
+    assert klausa_cocok(cleaner.clean("antri lama"), kunci)

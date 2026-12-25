@@ -17,7 +17,7 @@ STOPWORDS: frozenset[str] = frozenset(
     ada adalah adanya adapun agak agar akan akankah akhir akhiri akhirnya aku
     alias alih ampuh an anda antar antara antarpulau anya apabila apa apalagi
     apapun ara arah aras artinya asal asalkan atas atau ataupun awalnya awas
-    bagaimana bagaimanakah bagaimanapun bagi bahkan bahwa bahwasanya baik
+    bagaimana bagaimanakah bagaimanapun bagi bahkan bahwa bahwasanya
     bakal bakalan banyak beberapa begini beginian begitu belakang benar berada
     berakhir berakhirlah berapa berapakah berarti berasal berawal berbeda
     berharap berhenti berikan beritahu berjalan berkata berkehendak beberapa
@@ -47,7 +47,7 @@ SLANG_MAP: dict[str, str] = {
     "bener": "benar", "bener2": "benar", "betul": "benar",
     "gak": "tidak", "ga": "tidak", "g": "tidak", "tdk": "tidak",
     "engga": "tidak", "enggak": "tidak", "nggak": "tidak", "ngga": "tidak",
-    "kagak": "tidak", "gk": "tidak", "td": "tidak", "gpp": "tidak apa-apa",
+    "kagak": "tidak", "gk": "tidak", "td": "tadi", "gpp": "tidak apa-apa",
     "maf": "maaf",  # hasil pemangkasan elongasi "maaaf"
     # kuliner
     "makanan": "makanan", "makannan": "makanan", "makanannya": "makanan",
@@ -123,7 +123,7 @@ ASPECT_KEYWORDS: dict[str, tuple[str, ...]] = {
     ),
     "pelayanan": (
         "pelayanan", "pelayan", "kasir", "menunggu", "menunggu lama", "lambat",
-        "ramah", "cuek", "antre", "pesanan", "salah pesan", "tanggap", "kasih",
+        "ramah", "cuek", "antre", "antrean", "antrian", "mengantre", "pesanan", "salah pesan", "tanggap",
         "pesan", "datang", "dilayani", "kotak", "pesananku",
     ),
     "harga": (
