@@ -226,8 +226,8 @@ def cross_validate(
     multi-label, penstratifikasian per kelas tidak diterapkan; sebaran kelas
     setiap lipatan dilaporkan pada ``sebaran_kelas``.
 
-    Rincian per lipatan dikembalikan utuh karena menjadi bahan bagi
-    pengujian Hipotesis 1 (uji berpasangan antara dua algoritma).
+    Rincian per lipatan dikembalikan utuh agar Macro-F1, simpangan baku, dan
+    sebaran kelas pada Bab IV dapat diperiksa ulang.
     """
     texts = list(texts)
     n_samples = len(texts)
@@ -337,6 +337,12 @@ def cross_validate(
             "aspect_macro_f1_std": round(float(np.std([f["aspect"]["macro_f1"] for f in per_fold], ddof=1)), 6),
             "sentiment_macro_f1_mean": round(float(np.mean([f["sentiment"]["macro_f1"] for f in per_fold])), 6),
             "sentiment_macro_f1_std": round(float(np.std([f["sentiment"]["macro_f1"] for f in per_fold], ddof=1)), 6),
+            # Akurasi dilaporkan agar dapat dibandingkan dengan penelitian terdahulu (subbab 1.1).
+            # Akurasi aspek = proporsi keputusan (ulasan, aspek) yang benar.
+            "aspect_accuracy_mean": round(1.0 - float(np.mean(
+                [f["aspect"]["hamming_loss"] for f in per_fold])), 6),
+            "sentiment_accuracy_mean": round(float(np.mean(
+                [f["sentiment"]["accuracy"] for f in per_fold])), 6),
             "ulasan_campuran": campuran,
             **rincian_sentimen(semua_acuan, semua_prediksi),
             "proporsi_tanpa_klausa_penanda": {

@@ -192,3 +192,48 @@ def test_td_berarti_tadi_bukan_negasi(cleaner: TextCleaner) -> None:
 def test_terima_kasih_bukan_aspek_pelayanan_dan_antri_termasuk(cleaner: TextCleaner) -> None:
     assert "pelayanan" not in aspek_klausa(cleaner.clean("terima kasih 🙏"))
     assert "pelayanan" in aspek_klausa(cleaner.clean("antri lama"))
+
+
+# --------------------------------------------------------------------------- #
+# Perilaku yang dijanjikan naskah proposal
+# --------------------------------------------------------------------------- #
+_bersih = TextCleaner()
+
+
+# --------------------------------------------------------------------------- #
+# Tabel L1.1 dan L1.3: kata penanda aspek
+# --------------------------------------------------------------------------- #
+@pytest.mark.kasus("U-02")
+@pytest.mark.parametrize(("teks", "aspek"), [
+    # contoh penanda pada Tabel L1.1
+    ("enak", "makanan"), ("hambar", "makanan"), ("porsi kecil", "makanan"),
+    ("dingin", "makanan"), ("menu", "makanan"),
+    ("ramah", "pelayanan"), ("lambat", "pelayanan"), ("lupa pesanan", "pelayanan"),
+    ("cuek", "pelayanan"),
+    ("mahal", "harga"), ("murah", "harga"), ("worth it", "harga"), ("biaya layanan", "harga"),
+    ("nyaman", "suasana"), ("berisik", "suasana"), ("gerah", "suasana"), ("adem", "suasana"),
+    ("parkir susah", "fasilitas"), ("toilet kotor", "fasilitas"), ("wifi lambat", "fasilitas"),
+    # aturan keputusan pada Tabel L1.3
+    ("mejanya kotor", "fasilitas"), ("sendoknya kotor", "fasilitas"),
+    ("piringnya tidak bersih", "fasilitas"), ("tempat parkirnya sempit banget", "fasilitas"),
+    ("nunggu lama", "pelayanan"), ("lama banget", "pelayanan"),
+    ("antrean parkir panjang", "fasilitas"),
+    ("ruangannya bau", "suasana"), ("ayamnya bau", "makanan"),
+    ("AC dingin", "suasana"), ("ruangannya dingin", "suasana"), ("ayam bakarnya dingin", "makanan"),
+    # negasi yang menempel pada kata penanda tetap dikenali
+    ("kurang ramah", "pelayanan"), ("tidak nyaman", "suasana"),
+])
+def test_penanda_aspek_sesuai_panduan_anotasi(teks: str, aspek: str) -> None:
+    assert aspek_klausa(_bersih.clean(teks)) == {aspek}
+
+
+@pytest.mark.kasus("U-02")
+def test_kata_datang_bukan_penanda_pelayanan() -> None:
+    assert aspek_klausa(_bersih.clean("datang lagi bersama keluarga")) == set()
+
+
+@pytest.mark.kasus("U-02")
+def test_masukan_sentimen_memakai_penanda_yang_sama() -> None:
+    klausa = _bersih.clean_clauses("mejanya kotor, suasananya nyaman")
+    assert "meja" in teks_aspek(klausa, "fasilitas", "x")[0]
+    assert "kotor" not in teks_aspek(klausa, "suasana", "x")[0]

@@ -79,7 +79,7 @@ def test_setiap_halaman_tampil(alamat: str, peramban) -> None:
         h1 = halaman.locator("h1")
         sync_api.expect(h1).to_contain_text(judul, timeout=10_000)
         halaman.wait_for_load_state("networkidle")
-        assert halaman.locator("[role=alert]").count() == 0, rute
+        assert halaman.locator("[role=alert]:not([aria-label=\"Peringatan asal angka\"])").count() == 0, rute
     assert galat == []
     halaman.close()
 

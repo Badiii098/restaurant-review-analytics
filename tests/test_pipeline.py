@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -201,6 +200,7 @@ import pandas as _pd  # noqa: E402
 from rra.analysis import temuan  # noqa: E402
 from rra.contracts import AspectSentiment as _AS  # noqa: E402
 from rra.contracts import Prediction as _Pred  # noqa: E402
+from rra.contracts import AspectSentiment, Prediction, TrainingExample
 
 
 def test_korelasi_volume_keragaman_gabungan_dan_per_restoran() -> None:
@@ -243,6 +243,20 @@ def test_analisis_menulis_temuan_bab4(tmp_path: Path) -> None:
     tahap.analisis(Config.load(root=root))
     isi = _json.loads((root / "reports" / "temuan_bab4.json").read_text(encoding="utf-8"))
     assert set(isi) == {"korelasi_volume_keragaman", "tanpa_aspek_klasifikasi",
-                        "tanpa_aspek_anotasi", "keluhan_bintang_3_5"}
+                        "tanpa_aspek_anotasi", "keluhan_bintang_3_5",
+                        "jumlah_fitur_tfidf", "proporsi_tanpa_klausa_penanda", "leksikon"}
+    assert isi["jumlah_fitur_tfidf"] > 0
+    assert 0.0 <= isi["leksikon"]["negatif_tertangkap"] <= 1.0
     assert isi["tanpa_aspek_klasifikasi"]["n_ulasan"] == 120
     assert isi["keluhan_bintang_3_5"] is not None
+
+
+# --------------------------------------------------------------------------- #
+# Perilaku yang dijanjikan naskah proposal
+# --------------------------------------------------------------------------- #
+@pytest.mark.kasus("I-02")
+def test_label_tanpa_aspek_menggantikan_prediksi() -> None:
+    prediksi = [Prediction("u1", [AspectSentiment("harga", "negatif", 0.6)])]
+    hasil, diganti = Pipeline.label_menggantikan_prediksi(
+        prediksi, [TrainingExample("u1", "teks", ())])
+    assert (hasil[0].items, diganti) == ([], 1)

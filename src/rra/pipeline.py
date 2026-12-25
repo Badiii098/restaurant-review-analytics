@@ -178,8 +178,8 @@ class Pipeline:
             examples, clean_lookup, clause_lookup)
         if not texts:
             raise PipelineError(
-                "Tidak ada contoh latih yang dapat dipasangkan dengan teks bersih. "
-                "Pastikan berkas label memuat review_id yang ada pada berkas ulasan."
+                "Tidak ada contoh latih: belum ada label untuk ulasan yang dipakai. Selesaikan "
+                "anotasi, lalu jalankan python scripts/merge_labels.py --lengkap."
             )
 
         t0 = time.perf_counter()

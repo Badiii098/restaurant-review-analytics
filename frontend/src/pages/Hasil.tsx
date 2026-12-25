@@ -77,7 +77,10 @@ export function HasilPage() {
   const q = useQuery({ queryKey: ["hasil"], queryFn: api.hasil });
   const sens = useQuery({ queryKey: ["sensitivitas"], queryFn: api.sensitivitas });
   const klien = useQueryClient();
-  const ulang = useMutation({ mutationFn: api.analisis, onSuccess: () => klien.invalidateQueries() });
+  const ulang = useMutation({ mutationFn: api.analisis, onSuccess: (baru) => {
+    klien.setQueryData(["hasil"], baru.hasil);
+    return klien.invalidateQueries();
+  } });
   return (
     <>
       <Kepala no={6} judul="Hasil & prioritas perbaikan">
@@ -86,6 +89,9 @@ export function HasilPage() {
       </Kepala>
       <Muat q={q}>{(d) => d.status !== "selesai" || !d.run ? <BelumTersedia langkah={d.langkah} /> : (
         <>
+          {d.peringatan.length ? (
+            <div className="peringatan" role="alert" aria-label="Peringatan asal angka">{d.peringatan.join(" ")}</div>
+          ) : null}
           <div className="grid grid-4">
             <Stat nilai={angka(d.run.n_reviews)} label="Ulasan dianalisis" />
             <Stat nilai={d.prioritas[0]?.label ?? "—"} label="Prioritas pertama" />
@@ -112,7 +118,7 @@ export function HasilPage() {
           </div>
           <Kartu judul="Uji sensitivitas bobot ±10%" className="mt" sub="Apakah peringkat pertama bertahan saat satu bobot digeser?">
             <Muat q={sens}>{(s) => s.status !== "selesai" ? <BelumTersedia langkah={s.langkah} /> : (
-              <div className="tabel-wrap"><table>
+              <><div className="tabel-wrap"><table>
                 <thead><tr><th>Komponen</th><th>Arah</th><th>Peringkat</th><th className="num">τ Kendall</th><th>Peringkat 1</th></tr></thead>
                 <tbody>{s.skenario.map((r) => (
                   <tr key={r.komponen + r.arah}><td>{r.komponen}</td><td>{r.arah}10%</td><td>{r.peringkat.join(" › ")}</td>
@@ -120,6 +126,15 @@ export function HasilPage() {
                     <td><Chip status={r.peringkat_1_sama ? "lulus" : "gagal"} teks={r.peringkat_1_sama ? "Sama" : "Berubah"} /></td></tr>
                 ))}</tbody>
               </table></div>
+              {s.per_restoran?.length ? (
+                <div className="tabel-wrap mt"><table>
+                  <thead><tr><th>Restoran</th><th className="num">Peringkat 1 tetap</th><th className="num">τ terendah</th></tr></thead>
+                  <tbody>{s.per_restoran.map((r) => (
+                    <tr key={r.nama}><td>{r.nama}</td><td className="num">{r.peringkat_1_sama} dari {r.n_skenario} skenario</td>
+                      <td className="num">{angka(r.tau_terendah, 2)}</td></tr>
+                  ))}</tbody>
+                </table></div>
+              ) : null}</>
             )}</Muat>
           </Kartu>
         </>

@@ -118,3 +118,57 @@ def ringkas_kappa(first_path: Path, second_path: Path) -> dict:
                       "per pasangan (ulasan, aspek)",
             "kategori": list(KATEGORI), "n_ulasan": len(bersama),
             "keseluruhan": _ringkas(semua_1, semua_2), "per_aspek": per_aspek}
+
+
+KOLOM_PERTENTANGAN = ("review_id", "aspect", "anotator_1", "anotator_2", "label_final", "alasan")
+
+
+def susun_pertentangan(pertama: Path, kedua: Path, lama: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Pasangan (ulasan, aspek) yang kategorinya berbeda antara kedua anotator.
+
+    ``label_final`` dan ``alasan`` yang sudah diisi pada berkas ``lama`` dipertahankan.
+    """
+    ulasan_1, kat_1 = kategori_anotator(pertama)
+    ulasan_2, kat_2 = kategori_anotator(kedua)
+    keputusan: dict[tuple[str, str], tuple[str, str]] = {}
+    if lama is not None and {"label_final", "alasan"} <= set(lama.columns):
+        for baris in lama.itertuples(index=False):
+            final = str(baris.label_final).strip().lower()
+            if final and final not in KATEGORI:
+                raise ValueError(f"label_final '{final}' ({baris.review_id}, {baris.aspect}) tidak "
+                                 f"sah. Pilihan: {list(KATEGORI)}")
+            keputusan[(str(baris.review_id), str(baris.aspect))] = (final, str(baris.alasan).strip())
+    baris_beda = []
+    for rid in sorted(ulasan_1 & ulasan_2):
+        for aspek in ASPECTS:
+            satu = kat_1.get((rid, aspek), TIDAK_DIBAHAS)
+            dua = kat_2.get((rid, aspek), TIDAK_DIBAHAS)
+            if satu != dua:
+                baris_beda.append((rid, aspek, satu, dua, *keputusan.get((rid, aspek), ("", ""))))
+    return pd.DataFrame(baris_beda, columns=list(KOLOM_PERTENTANGAN))
+
+
+def terapkan_keputusan(label: pd.DataFrame, pertentangan: pd.DataFrame, *,
+                       lengkap: bool) -> pd.DataFrame:
+    """Ganti label peneliti dengan ``label_final`` pada pasangan yang sudah diputuskan.
+
+    Bila seluruh aspek sebuah ulasan diputuskan "tidak dibahas", ulasan itu disimpan
+    sebagai ulasan tanpa aspek ketika anotasi ``lengkap``.
+    """
+    hasil = label.copy()
+    teks = hasil.drop_duplicates("review_id").set_index("review_id")["text"]
+    for baris in pertentangan[pertentangan["label_final"].ne("")].itertuples(index=False):
+        if baris.review_id not in teks.index:
+            continue
+        sama = hasil["review_id"].eq(baris.review_id)
+        hasil = hasil[~(sama & hasil["aspect"].isin([baris.aspect, ""]))]
+        if baris.label_final != TIDAK_DIBAHAS:
+            hasil = pd.concat([hasil, pd.DataFrame([{
+                "review_id": baris.review_id, "text": teks[baris.review_id], "aspect": baris.aspect,
+                "sentiment": baris.label_final, "annotator": "diskusi"}])], ignore_index=True)
+    if lengkap:
+        hilang = [rid for rid in teks.index if rid not in set(hasil["review_id"])]
+        hasil = pd.concat([hasil, pd.DataFrame(
+            [{"review_id": r, "text": teks[r], "aspect": "", "sentiment": "", "annotator": "diskusi"}
+             for r in hilang], columns=list(hasil.columns))], ignore_index=True)
+    return hasil.reset_index(drop=True)

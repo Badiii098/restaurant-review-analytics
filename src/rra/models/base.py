@@ -1,6 +1,6 @@
 """KONTRAK ANTARMUKA komponen pemodelan.
 
-Kelas abstrak pada modul ini adalah **inti kebaruan penelitian**. Ia
+Kelas abstrak pada modul ini adalah kontrak lapis 3 (proposal subbab 2.8). Ia
 menyatakan secara tegas apa yang dijanjikan sebuah komponen pemodelan,
 tanpa menyatakan bagaimana janji itu ditunaikan:
 
@@ -12,9 +12,9 @@ tanpa menyatakan bagaimana janji itu ditunaikan:
     Tidak dijanjikan : algoritma, struktur fitur, maupun bentuk berkas
                model di balik kontrak ini
 
-Konsekuensinya dapat dibuktikan: komponen yang mematuhi kontrak ini
-dapat diganti tanpa mengubah modul lain mana pun. Pembuktian itulah
-yang dijalankan oleh ``tests/test_modularity.py``.
+Penelitian memakai satu komponen, yaitu TF-IDF dengan SVM linear, dan tidak
+membandingkan algoritma maupun menguji penukaran model (proposal subbab 1.3
+butir 6). Kontrak dipakai agar lapis 3 dapat diuji terpisah dari lapis lain.
 """
 
 from __future__ import annotations

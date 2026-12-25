@@ -147,7 +147,7 @@ class SklearnAspectSentimentModel(AspectSentimentModel):
         self.is_fitted: bool = False
 
     # ------------------------------------------------------------------ #
-    # Bagian yang berbeda antar-algoritma
+    # Estimator yang ditentukan kelas turunan
     # ------------------------------------------------------------------ #
     @abstractmethod
     def _make_aspect_estimator(self) -> Any:

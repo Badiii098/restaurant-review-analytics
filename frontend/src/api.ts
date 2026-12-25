@@ -14,6 +14,7 @@ export interface Frasa {
 }
 export interface Rekomendasi { aspect: string; phrase: string; action: string; evidence: string }
 export interface Hasil extends Belum {
+  peringatan: string[];
   run: { run_id: number; created_at: string; model_name: string; n_reviews: number;
          weights: Record<string, number>; timings: Record<string, number> } | null;
   prioritas: Prioritas[]; frasa: Frasa[]; rekomendasi: Rekomendasi[];
@@ -57,7 +58,8 @@ export interface DaftarIterasi extends Belum {
 }
 export interface Skenario { komponen: string; arah: string; bobot: Record<string, number>; peringkat: string[];
   peringkat_1_sama: boolean; tau_kendall: number }
-export interface Sensitivitas extends Belum { skenario: Skenario[]; peringkat_1_stabil?: boolean }
+export interface Sensitivitas extends Belum { skenario: Skenario[]; peringkat_1_stabil?: boolean;
+  per_restoran?: { nama: string; n_skenario: number; peringkat_1_sama: number; tau_terendah: number }[] }
 export interface Pengujian extends Belum {
   junit: { total: number; lulus: number; gagal: number; dilewati: number; per_kasus: Record<string, string> } | null;
   per_tingkat: Record<string, Record<string, number>>;
@@ -118,5 +120,5 @@ export const api = {
   pakar: () => ambil<Pakar>("pakar"),
   hipotesis: () => ambil<DaftarHipotesis>("hipotesis"),
   prioritasRestoran: () => ambil<PrioritasRestoran>("prioritas/restoran"),
-  analisis: () => ambil<{ run_id: number }>("analisis", { method: "POST" }),
+  analisis: () => ambil<{ run_id: number; hasil: Hasil }>("analisis", { method: "POST" }),
 };

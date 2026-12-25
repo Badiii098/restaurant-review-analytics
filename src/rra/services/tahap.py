@@ -37,6 +37,11 @@ def _belum(langkah: str, **lain: Any) -> dict:
     return {"status": BELUM, "langkah": langkah, **lain}
 
 
+#: Langkah membuat hasil: anotasi harus selesai lebih dahulu.
+LANGKAH_ANALISIS = ("selesaikan anotasi, lalu python scripts/merge_labels.py --lengkap ; "
+                    "python -m rra.cli run")
+
+
 def _json(path: Path) -> Any | None:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
@@ -63,12 +68,43 @@ def _gudang(cfg: Config):
     return ResultRepository(cfg.path("paths.db_path"))
 
 
+def _id_ulasan(cfg: Config) -> set[str] | None:
+    """Kode seluruh ulasan pada berkas ulasan yang dipakai; ``None`` bila berkas belum ada."""
+    import pandas as pd  # noqa: PLC0415
+
+    berkas = cfg.path("paths.reviews_file")
+    if not berkas.exists():
+        return None
+    return set(pd.read_csv(berkas, usecols=["review_id"], dtype=str)["review_id"])
+
+
+def _run_terakhir(cfg: Config, gudang: Any) -> dict | None:
+    """Hasil terakhir, hanya bila berasal dari ulasan yang dipakai sekarang.
+
+    Setelah data contoh diganti ulasan asli, basis data masih menyimpan hasil data
+    contoh. Hasil itu tidak ditampilkan agar tidak terbaca sebagai hasil penelitian.
+    """
+    run = gudang.load_run()
+    ada = _id_ulasan(cfg)
+    if run is None or ada is None:
+        return run
+    return run if gudang.load_review_ids(run["run_id"]) <= ada else None
+
+
+def _data_contoh(cfg: Config) -> bool:
+    meta = _json(cfg.path("paths.reference") / "dataset_meta.json") or {}
+    return bool(meta.get("data_contoh", False))
+
+
+PERINGATAN_CONTOH = "Ulasan adalah data contoh sintetis, bukan ulasan Google Maps."
+
+
 # --------------------------------------------------------------------------- #
 def status(cfg: Config) -> dict:
     from rra import __version__  # noqa: PLC0415
 
     gudang = _gudang(cfg)
-    run = gudang.load_run()
+    run = _run_terakhir(cfg, gudang)
     return {"status": SELESAI, "versi": __version__, "model": cfg.get("model.name"),
             "basis_data": cfg.path("paths.db_path").name,
             "hasil_terakhir": run["run_id"] if run else None,
@@ -121,7 +157,10 @@ def anotasi(cfg: Config) -> dict:
     berlabel = 0
     label = cfg.path("paths.reference") / "labels.csv"
     if label.exists():
-        berlabel = int(pd.read_csv(label, dtype=str)["review_id"].nunique())
+        # hanya label milik ulasan yang dipakai; label data contoh tidak dihitung
+        kode = set(pd.read_csv(label, dtype=str)["review_id"].dropna())
+        ada = _id_ulasan(cfg)
+        berlabel = len(kode if ada is None else kode & ada)
     kappa = _json(_laporan(cfg) / "kappa.json")
     dasar = {"target": TARGET_ANOTASI, "berlabel": berlabel,
              "progres": round(min(berlabel / TARGET_ANOTASI, 1.0) * 100, 1)}
@@ -198,14 +237,15 @@ def _urai_contoh(baris: list[dict]) -> list[dict]:
 def hasil(cfg: Config, run_id: int | None = None) -> dict | None:
     """``None`` bila ``run_id`` diminta tetapi tidak ada (API menjawab 404)."""
     gudang = _gudang(cfg)
-    run = gudang.load_run(run_id)
+    run = gudang.load_run(run_id) if run_id is not None else _run_terakhir(cfg, gudang)
     if run is None:
         if run_id is not None and gudang.latest_run_id() is not None:
             return None
-        return _belum("python -m rra.cli run", prioritas=[], frasa=[], rekomendasi=[])
+        return _belum(LANGKAH_ANALISIS, prioritas=[], frasa=[], rekomendasi=[])
     nomor = run["run_id"]
     frasa = _urai_contoh(gudang.load_phrases(nomor))
     return {"status": SELESAI,
+            "peringatan": [PERINGATAN_CONTOH] if _data_contoh(cfg) else [],
             "run": {k: run[k] for k in ("run_id", "created_at", "model_name", "n_reviews",
                                         "weights", "timings")},
             "prioritas": gudang.load_priorities(nomor), "frasa": frasa,
@@ -243,15 +283,19 @@ def simpan(cfg: Config, pipeline: Any, keluaran: Any) -> int:
         pipeline.decision_module, ulasan, keluaran.predictions,
         clean_text={c.review_id: c.text_clean for c in bersih},
         clauses={c.review_id: c.clauses for c in bersih}, model_name=keluaran.model_name))
-    tulis_temuan(cfg, gudang.load_restaurant_priorities(run_id), keluaran.predictions)
+    tulis_temuan(cfg, gudang.load_restaurant_priorities(run_id), keluaran.predictions,
+                 klausa={c.review_id: c.clauses for c in bersih}, model=keluaran.model_info)
     return run_id
 
 
-def tulis_temuan(cfg: Config, per_restoran: list[dict], prediksi: Any) -> Path:
+def tulis_temuan(cfg: Config, per_restoran: list[dict], prediksi: Any, *,
+                 klausa: dict | None = None, model: dict | None = None) -> Path:
     """Tulis ``reports/temuan_bab4.json``: angka data yang dijanjikan proposal untuk Bab IV.
 
     Korelasi Volume-Keragaman (subbab 2.7), ulasan tanpa aspek pada anotasi dan
-    klasifikasi (subbab 3.1.3), dan keluhan pada ulasan bintang 3-5 (subbab 1.1).
+    klasifikasi (subbab 3.1.3), keluhan pada ulasan bintang 3-5 (subbab 1.1), jumlah
+    fitur TF-IDF (subbab 2.5), proporsi aspek tanpa klausa penanda (subbab 2.6), dan
+    pemeriksaan leksikon terhadap data berlabel (subbab 2.4).
     """
     import pandas as pd  # noqa: PLC0415
 
@@ -262,6 +306,9 @@ def tulis_temuan(cfg: Config, per_restoran: list[dict], prediksi: Any) -> Path:
         "korelasi_volume_keragaman": temuan.korelasi_volume_keragaman(per_restoran),
         "tanpa_aspek_klasifikasi": temuan.tanpa_aspek_klasifikasi(prediksi),
         "tanpa_aspek_anotasi": None, "keluhan_bintang_3_5": None,
+        "jumlah_fitur_tfidf": (model or {}).get("jumlah_fitur"),
+        "proporsi_tanpa_klausa_penanda": (model or {}).get("proporsi_fallback"),
+        "leksikon": None,
     }
     anotasi = referensi / "anotator_1.csv"
     if anotasi.exists():
@@ -273,6 +320,11 @@ def tulis_temuan(cfg: Config, per_restoran: list[dict], prediksi: Any) -> Path:
     if label.exists() and ulasan.exists():
         isi["keluhan_bintang_3_5"] = temuan.keluhan_bintang_3_5(
             pd.read_csv(label, dtype=str).fillna(""), pd.read_csv(ulasan, dtype={"review_id": str}))
+    if label.exists() and klausa is not None:
+        from rra.analysis.leksikon import periksa_leksikon  # noqa: PLC0415
+        from rra.io_layer.loader import load_training_examples  # noqa: PLC0415
+
+        isi["leksikon"] = periksa_leksikon(load_training_examples(label), klausa)
     laporan = cfg.path("paths.reports")
     laporan.mkdir(parents=True, exist_ok=True)
     target = laporan / "temuan_bab4.json"
@@ -302,9 +354,9 @@ def prioritas_restoran(cfg: Config, id_restoran: str | None = None) -> dict | No
     label final atau dari data contoh tidak terbaca sebagai hasil Bab IV.
     ``None`` bila ``id_restoran`` diminta tetapi tidak ada (API menjawab 404).
     """
-    langkah = "python -m rra.cli run"
+    langkah = LANGKAH_ANALISIS
     gudang = _gudang(cfg)
-    run = gudang.load_run()
+    run = _run_terakhir(cfg, gudang)
     baris = gudang.load_restaurant_priorities(run["run_id"]) if run else []
     if not baris:
         return None if id_restoran is not None else _belum(langkah, restoran=[], peringatan=[])
@@ -312,13 +364,12 @@ def prioritas_restoran(cfg: Config, id_restoran: str | None = None) -> dict | No
     label = (run.get("config") or {}).get("labels") or {}
     sumber = str(label.get("sumber", "tidak_diketahui"))
     n_label = label.get("n_terpakai")
-    meta = _json(cfg.path("paths.reference") / "dataset_meta.json") or {}
-    data_contoh = bool(meta.get("data_contoh", False))
+    data_contoh = _data_contoh(cfg)
     peringatan = []
     if sumber != "final":
         peringatan.append("Asal label hasil ini tidak tercatat; jalankan ulang analisis.")
     if data_contoh:
-        peringatan.append("Ulasan adalah data contoh sintetis, bukan ulasan Google Maps.")
+        peringatan.append(PERINGATAN_CONTOH)
 
     terdaftar = _restoran_terdaftar(cfg)
     per: dict[str, dict] = {}
@@ -351,8 +402,14 @@ def sensitivitas(cfg: Config) -> dict:
     baris = _json(_laporan(cfg) / "sensitivitas.json")
     if baris is None:
         return _belum("python -m rra.cli sensitivity --out reports/sensitivitas.json", skenario=[])
-    return {"status": SELESAI, "skenario": baris,
-            "peringkat_1_stabil": all(r["peringkat_1_sama"] for r in baris)}
+    gabungan, restoran = baris["gabungan"], baris.get("per_restoran") or {}
+    return {"status": SELESAI, "skenario": gabungan,
+            "peringkat_1_stabil": all(r["peringkat_1_sama"] for r in gabungan),
+            "per_restoran": [
+                {"nama": nama, "n_skenario": len(isi),
+                 "peringkat_1_sama": sum(r["peringkat_1_sama"] for r in isi),
+                 "tau_terendah": min(r["tau_kendall"] for r in isi)}
+                for nama, isi in sorted(restoran.items())]}
 
 
 def pengujian(cfg: Config) -> dict:

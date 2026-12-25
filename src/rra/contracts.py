@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # --------------------------------------------------------------------------- #
-# Taksonomi tetap (lihat Sub-bab 2.1.6 — kerangka DINESERV)
+# Taksonomi tetap (proposal subbab 2.2: lima aspek layanan)
 # --------------------------------------------------------------------------- #
 
 ASPECTS: tuple[str, ...] = ("makanan", "pelayanan", "harga", "suasana", "fasilitas")

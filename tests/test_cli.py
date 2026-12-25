@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import json
 
 pytestmark = pytest.mark.kasus("S-01")
 
@@ -147,3 +148,37 @@ def test_sensitivity_reports_six_scenarios(cli_root: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert result.stdout.count("peringkat 1 sama") + result.stdout.count("peringkat 1 berubah") == 6
     assert (cli_root / "reports" / "sensitivitas.json").exists()
+
+
+# --------------------------------------------------------------------------- #
+# Perilaku yang dijanjikan naskah proposal
+# --------------------------------------------------------------------------- #
+AKAR = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def proyek_cfg(tmp_path: Path):
+    """Proyek kecil berisi data contoh dan hasil analisis yang tersimpan."""
+    import shutil
+
+    from rra.config import Config
+    from rra.io_layer.sample_data import generate_dataset, write_dataset
+    from rra.services import tahap
+
+    shutil.copytree(AKAR / "config", tmp_path / "config")
+    write_dataset(generate_dataset(n_reviews=240, seed=7), tmp_path)
+    cfg = Config.load(root=tmp_path)
+    tahap.analisis(cfg)
+    return cfg
+
+
+@pytest.mark.kasus("S-01")
+def test_skrip_benchmark_sama_format_dengan_cli(proyek_cfg) -> None:
+    akar = proyek_cfg.root
+    proses = subprocess.run([sys.executable, str(AKAR / "scripts" / "benchmark.py"), "--root",
+                             str(akar), "--repeat", "2"], capture_output=True, text=True,
+                            encoding="utf-8", check=False)
+    assert proses.returncode == 0, proses.stderr
+    isi = json.loads((akar / "reports" / "benchmark.json").read_text(encoding="utf-8"))
+    assert isi["summary"]["n_pengulangan"] == 2 and len(isi["perulangan"]) == 2
+    assert isi["lingkungan"]["python"] and isi["lingkungan"]["pustaka"]["scikit-learn"]

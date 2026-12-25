@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from rra.api.schemas import AnalisisBaru, Hasil, PrioritasRestoran
 from rra.config import Config
+from rra.pipeline import PipelineError
 from rra.services import tahap
 
 DIST_BAWAAN = Path(__file__).resolve().parents[3] / "frontend" / "dist"
@@ -68,9 +69,12 @@ def create_app(cfg: Config, dist_dir: Path | None = None) -> FastAPI:
         if not kunci.acquire(blocking=False):
             raise HTTPException(409, "Analisis sedang berjalan")
         try:
-            return {"run_id": tahap.analisis(app.state.cfg)}
+            run_id = tahap.analisis(app.state.cfg)
+        except (PipelineError, FileNotFoundError) as galat:
+            raise HTTPException(422, f"Analisis belum dapat dijalankan. {galat}") from galat
         finally:
             kunci.release()
+        return {"run_id": run_id, "hasil": tahap.hasil(app.state.cfg, run_id)}
 
     @api.get("/{sisa:path}", include_in_schema=False)
     def tidak_ada(sisa: str) -> None:

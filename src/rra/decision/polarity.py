@@ -51,6 +51,8 @@ NEGATIVE_WORDS: frozenset[str] = frozenset(
         "kotor", "jorok", "berdebu", "lengket", "kumal", "apek", "bau", "berisik",
         "bising", "panas", "gerah", "pengap", "sempit", "sesak", "sumpek",
         "jauh", "macet", "penuh", "rusak", "mati", "error", "tidak_ada",
+        "susah", "sulit", "kecil", "lelet", "lemot", "antrean", "antrian", "judes",
+        "buruk", "parah", "payah", "kecewa", "jelek", "zonk",
         "tidak", "bukan", "tanpa", "belum", "gagal",
     }
 )

@@ -47,10 +47,10 @@ preprocess:
   min_token_length: 2
 
 # ---------------------------------------------------------------
-# LAPISAN 3 — Komponen model (DAPAT DIGANTI)
+# LAPISAN 3 — Komponen model (TF-IDF + SVM linear)
 # ---------------------------------------------------------------
 model:
-  name: svm                   # <<< SATU-SATUNYA BARIS YANG DIGANTI
+  name: svm
   tfidf:
     max_features: 20000
     ngram_range: [1, 2]
@@ -59,7 +59,6 @@ model:
     sublinear_tf: true
   aspect_threshold: 0.50      # ambang probabilitas untuk multi-label aspek
   cv_folds: 5
-  test_size: 0.20
 
 # ---------------------------------------------------------------
 # LAPISAN 4 — Modul keputusan (eksplisit & dapat diaudit)
@@ -82,7 +81,6 @@ decision:
 evaluation:
   folds: 5                   # jumlah lipatan validasi silang (berstrata restoran)
   top_k: 5                   # K untuk Precision@K frasa keluhan
-  test_size: 0.20            # porsi data uji terpisah (hold-out)
 
 # ---------------------------------------------------------------
 # SAMPEL — purposive sampling delapan restoran (proposal subbab 3.1.3):
@@ -98,14 +96,3 @@ sampling:
   min_ulasan: 300            # total ulasan di Google Maps (kolom ulasan_maps)
   batas_target: 625          # target per restoran = min(tersedia, 625)
   pengaman_kartu: 3000       # scraping: batas pengaman kartu per restoran (≥ bila tercapai)
-
-# ---------------------------------------------------------------
-# LAPISAN 1 — Akuisisi data
-# ---------------------------------------------------------------
-acquisition:
-  source: google_maps
-  city: "Jabodetabek"
-  category: "[KATEGORI RESTORAN]"
-  period: "[PERIODE]"
-  target_reviews: 5000
-  request_delay_seconds: 1.5

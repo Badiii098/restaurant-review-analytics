@@ -5,7 +5,7 @@ Perintah yang tersedia::
     rra sample-data   # buat data contoh berlabel
     rra run           # jalankan alur end-to-end
     rra evaluate      # validasi silang + evaluasi model
-    rra benchmark     # ukur kinerja non-fungsional (KNF-01, KNF-02)
+    rra benchmark     # ukur kinerja non-fungsional (KNF-01)
     rra models        # tampilkan komponen model yang tersedia
     rra explain       # tunjukkan bahan audit peringkat prioritas
     rra sensitivity   # uji sensitivitas bobot prioritas ±10%
@@ -322,6 +322,8 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
         pasangan = summary["pasangan_sentimen"]
         print(f"[{name}] Sentimen dinilai pada {pasangan['dinilai']} dari {pasangan['acuan']} pasangan "
               f"ulasan-aspek (sisanya aspek tidak terdeteksi)")
+        print(f"[{name}] Akurasi            : aspek {summary['aspect_accuracy_mean']:.4f} · "
+              f"sentimen {summary['sentiment_accuracy_mean']:.4f}")
         campuran = summary.get("ulasan_campuran") or {}
         if campuran.get("n_ulasan"):
             print(f"[{name}] Ulasan campuran ({campuran['n_ulasan']}): F1-makro sentimen "
@@ -329,8 +331,12 @@ def cmd_evaluate(args: argparse.Namespace, cfg: Config) -> int:
                   f"seluruh ulasan {campuran['macro_f1_masukan_seluruh_ulasan']:.4f}")
 
         # Ketepatan peringkat frasa keluhan (Precision@K)
+        # hanya untuk data contoh: frasa acuannya sintetis, bukan dari ulasan asli.
         gold_path = cfg.path("paths.reference") / "gold_phrases.json"
-        if gold_path.exists():
+        meta_data = cfg.path("paths.reference") / "dataset_meta.json"
+        contoh = meta_data.exists() and json.loads(
+            meta_data.read_text(encoding="utf-8")).get("data_contoh", False)
+        if gold_path.exists() and contoh:
             gold = json.loads(gold_path.read_text(encoding="utf-8"))
             output = pipeline.run(model=build())
             assert output.decision is not None
@@ -382,7 +388,7 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
     from rra.pipeline import Pipeline  # noqa: PLC0415
 
     print(f"Mengukur kinerja non-fungsional ({args.repeat} pengulangan)…")
-    from rra.kinerja import CARA_PEMBERSIHAN, bersihkan_cache
+    from rra.kinerja import CARA_PEMBERSIHAN, bersihkan_cache, lingkungan  # noqa: PLC0415
 
     for attempt in range(1, int(args.repeat) + 1):
         bersihkan_cache()          # proposal Tabel 3.4: cache dibersihkan antar-ulangan
@@ -419,7 +425,7 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
 
     target = Path(args.out) if args.out else (cfg.path("paths.reports") / "benchmark.json")
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps({"summary": summary, "perulangan": rows},
+    target.write_text(json.dumps({"summary": summary, "lingkungan": lingkungan(), "perulangan": rows},
                                  indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"\nHasil benchmark ditulis: {target}")
     return 0
@@ -506,9 +512,19 @@ def cmd_sensitivity(args: argparse.Namespace, cfg: Config) -> int:
     from rra.decision.sensitivity import weight_sensitivity  # noqa: PLC0415
     from rra.pipeline import Pipeline  # noqa: PLC0415
 
-    output = Pipeline(cfg).run()
+    from rra.decision.per_restoran import keputusan_per_restoran  # noqa: PLC0415
+
+    pipeline = Pipeline(cfg)
+    output = pipeline.run()
     assert output.decision is not None
-    rows = weight_sensitivity(output.decision.stats, cfg.get("decision.weights"), args.delta)
+    bobot_dasar = cfg.get("decision.weights")
+    rows = weight_sensitivity(output.decision.stats, bobot_dasar, args.delta)
+    per_restoran = {
+        nama: weight_sensitivity(keputusan.stats, bobot_dasar, args.delta)
+        for nama, keputusan in keputusan_per_restoran(
+            pipeline.decision_module, pipeline.load_reviews(), output.predictions,
+            clean_text={c.review_id: c.text_clean for c in output.clean_reviews},
+            clauses={c.review_id: c.clauses for c in output.clean_reviews}).items()}
     print(f"Uji sensitivitas bobot ±{args.delta:.0%} ({len(rows)} skenario)")
     print("-" * 70)
     for row in rows:
@@ -516,12 +532,18 @@ def cmd_sensitivity(args: argparse.Namespace, cfg: Config) -> int:
         bobot = " / ".join(f"{row['bobot'][k]:.3f}" for k in ("volume", "severity", "diversity"))
         print(f"  {row['komponen']:<9} {row['arah']}  bobot {bobot}  "
               f"tau {row['tau_kendall']:+.2f}  {status}  {' > '.join(row['peringkat'])}")
+    if per_restoran:
+        print("\nPer restoran (skenario dengan aspek pertama tetap, tau terendah)")
+        for nama, baris in per_restoran.items():
+            print(f"  {nama[:40]:<40} {sum(b['peringkat_1_sama'] for b in baris)}/{len(baris)}  "
+                  f"{min(b['tau_kendall'] for b in baris):+.2f}")
     if args.out:
         target = Path(args.out)
         if not target.is_absolute():
             target = cfg.root / target
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
+        target.write_text(json.dumps({"gabungan": rows, "per_restoran": per_restoran},
+                                     indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"\nHasil ditulis: {target}")
     return 0
 

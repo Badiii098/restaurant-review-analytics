@@ -35,6 +35,7 @@ class Rekomendasi(BaseModel):
 class Hasil(BaseModel):
     status: str
     langkah: str | None = None
+    peringatan: list[str] = []
     run: dict[str, Any] | None = None
     prioritas: list[AspectPriority] = []
     frasa: list[Frasa] = []
@@ -42,7 +43,10 @@ class Hasil(BaseModel):
 
 
 class AnalisisBaru(BaseModel):
+    """Hasil "Hitung ulang": peringkat baru langsung dikirim kembali (Gambar 3.7)."""
+
     run_id: int
+    hasil: Hasil
 
 
 class RestoranPrioritas(BaseModel):

@@ -326,6 +326,11 @@ class ResultRepository:
             row = connection.execute("SELECT MAX(run_id) FROM runs").fetchone()
         return int(row[0]) if row and row[0] is not None else None
 
+    def load_review_ids(self, run_id: int) -> set[str]:
+        """Kode ulasan yang dianalisis pada satu hasil."""
+        return {str(row["review_id"]) for row in self._baris(
+            "SELECT review_id FROM review_severity WHERE run_id = ?", (run_id,))}
+
     def _has_table(self, table: str) -> bool:
         if not self.path.exists():
             return False

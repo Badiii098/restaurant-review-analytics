@@ -14,6 +14,9 @@ from rra.services import tahap
 from rra.storage.repository import ResultRepository
 
 from conftest import make_project
+import json
+import sqlite3
+import pandas as pd
 
 pytestmark = pytest.mark.kasus("S-02")
 
@@ -204,7 +207,7 @@ def test_prioritas_restoran_belum_ada_menuntun(tmp_path: Path) -> None:
     klien = TestClient(create_app(Config.load(root=root), dist_dir=tmp_path / "x"))
     isi = klien.get("/api/v1/prioritas/restoran").json()
     assert isi["status"] == "belum_tersedia"
-    assert isi["langkah"] == "python -m rra.cli run"
+    assert isi["langkah"].endswith("python -m rra.cli run")
     assert klien.get("/api/v1/prioritas/restoran/r01").status_code == 404
 
 
@@ -252,3 +255,128 @@ def test_basis_data_lama_dipindahkan_tanpa_kehilangan_baris(tmp_path: Path) -> N
     with sqlite3.connect(jalur) as koneksi:
         assert not koneksi.execute(
             "SELECT 1 FROM sqlite_master WHERE name = 'restaurant_priorities'").fetchone()
+
+
+# --------------------------------------------------------------------------- #
+# Perilaku yang dijanjikan naskah proposal
+# --------------------------------------------------------------------------- #
+AKAR = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def proyek_cfg(tmp_path: Path):
+    """Proyek kecil berisi data contoh dan hasil analisis yang tersimpan."""
+    import shutil
+
+    from rra.config import Config
+    from rra.io_layer.sample_data import generate_dataset, write_dataset
+    from rra.services import tahap
+
+    shutil.copytree(AKAR / "config", tmp_path / "config")
+    write_dataset(generate_dataset(n_reviews=240, seed=7), tmp_path)
+    cfg = Config.load(root=tmp_path)
+    tahap.analisis(cfg)
+    return cfg
+
+
+@pytest.mark.kasus("S-02")
+def test_halaman_kebutuhan_terbuka_setelah_uji_mutasi(proyek_cfg) -> None:
+    laporan = proyek_cfg.path("paths.reports")
+    laporan.mkdir(exist_ok=True)
+    (laporan / "mutation.txt").write_text("Skor mutasi: 60.38% (ambang 70.0%)\n", encoding="utf-8")
+    (laporan / "mutation.json").write_text(json.dumps({"skor": 60.38, "hasil": "gagal"}), encoding="utf-8")
+    respons = TestClient(create_app(proyek_cfg), raise_server_exceptions=False).get("/api/v1/kebutuhan")
+    assert respons.status_code == 200
+    assert {k["kode"]: k["hasil"] for k in respons.json()["kasus"]}["N-04"] == "gagal"
+
+
+# --------------------------------------------------------------------------- #
+# Subbab 3.1.5 dan Gambar 3.8: frasa dan rekomendasi per restoran
+# --------------------------------------------------------------------------- #
+@pytest.mark.kasus("S-02")
+def test_frasa_dan_rekomendasi_per_restoran(proyek_cfg) -> None:
+    klien = TestClient(create_app(proyek_cfg))
+    restoran = klien.get("/api/v1/prioritas/restoran").json()["restoran"]
+    assert any(r["frasa"] for r in restoran)
+    ulasan = pd.read_csv(proyek_cfg.path("paths.reviews_file"), dtype=str).set_index("review_id")["restaurant"]
+    for r in restoran:
+        assert {(f["aspect"], f["phrase"]) for f in r["frasa"]} == \
+               {(k["aspect"], k["phrase"]) for k in r["rekomendasi"]}
+        for f in r["frasa"]:
+            assert f["frequency"] >= 3
+            assert all(ulasan[i] == r["nama"] for i in f["example_review_ids"])
+    gabungan = klien.get("/api/v1/hasil/terakhir").json()["frasa"]
+    assert len({(f["aspect"], f["rank"]) for f in gabungan}) == len(gabungan)
+
+
+@pytest.mark.kasus("S-02")
+def test_basis_data_lama_dipindahkan_tanpa_kehilangan_frasa(tmp_path: Path) -> None:
+    from rra.storage.repository import ResultRepository
+
+    berkas = tmp_path / "lama.sqlite"
+    with sqlite3.connect(berkas) as kon:
+        kon.executescript("""
+            CREATE TABLE runs (run_id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL,
+              model_name TEXT NOT NULL, n_reviews INTEGER NOT NULL, weights_json TEXT NOT NULL,
+              timings_json TEXT NOT NULL, config_json TEXT NOT NULL);
+            CREATE TABLE priorities (run_id INTEGER NOT NULL, restaurant TEXT NOT NULL DEFAULT '',
+              n_reviews INTEGER NOT NULL DEFAULT 0, rank INTEGER NOT NULL, aspect TEXT NOT NULL,
+              label TEXT NOT NULL, priority REAL NOT NULL, volume REAL NOT NULL, severity REAL NOT NULL,
+              diversity REAL NOT NULL, n_negative INTEGER NOT NULL, n_total INTEGER NOT NULL,
+              n_phrases INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (run_id, restaurant, aspect));
+            CREATE TABLE phrases (run_id INTEGER NOT NULL, aspect TEXT NOT NULL, rank INTEGER NOT NULL,
+              phrase TEXT NOT NULL, frequency INTEGER NOT NULL, tfidf_weight REAL NOT NULL,
+              score REAL NOT NULL, example_review_ids TEXT NOT NULL, PRIMARY KEY (run_id, aspect, rank));
+            CREATE TABLE recommendations (run_id INTEGER NOT NULL, aspect TEXT NOT NULL,
+              phrase TEXT NOT NULL, action TEXT NOT NULL, evidence TEXT NOT NULL);
+            INSERT INTO runs VALUES (1, 'w', 'svm', 1, '{}', '{}', '{}');
+            INSERT INTO phrases VALUES (1, 'harga', 1, 'mahal', 3, 1.0, 1.0, '[]');
+            INSERT INTO recommendations VALUES (1, 'harga', 'mahal', 'Tinjau harga', '[]');
+        """)
+    gudang = ResultRepository(berkas)
+    gudang.initialize()
+    assert [f["phrase"] for f in gudang.load_phrases(1)] == ["mahal"]
+    assert [r["action"] for r in gudang.load_recommendations(1)] == ["Tinjau harga"]
+
+
+def _ganti_ulasan(cfg) -> None:
+    """Tiru keadaan setelah data contoh diganti ulasan asli yang belum dilabeli."""
+    berkas = cfg.path("paths.reviews_file")
+    frame = pd.read_csv(berkas, dtype=str)
+    frame["review_id"] = "asli_" + frame["review_id"]
+    frame.to_csv(berkas, index=False)
+    (cfg.path("paths.reference") / "dataset_meta.json").write_text(
+        json.dumps({"data_contoh": False}), encoding="utf-8")
+
+
+@pytest.mark.kasus("S-02")
+def test_hasil_dan_label_data_contoh_tidak_tampil_sebagai_hasil_penelitian(proyek_cfg) -> None:
+    klien = TestClient(create_app(proyek_cfg))
+    awal = klien.get("/api/v1/hasil/terakhir").json()
+    assert awal["status"] == "selesai" and "data contoh" in awal["peringatan"][0]
+    assert klien.get("/api/v1/anotasi").json()["berlabel"] > 0
+
+    _ganti_ulasan(proyek_cfg)
+    assert klien.get("/api/v1/hasil/terakhir").json()["status"] == "belum_tersedia"
+    assert klien.get("/api/v1/prioritas/restoran").json()["status"] == "belum_tersedia"
+    assert klien.get("/api/v1/status").json()["hasil_terakhir"] is None
+    anotasi = klien.get("/api/v1/anotasi").json()
+    assert (anotasi["berlabel"], anotasi["progres"]) == (0, 0.0)
+
+
+@pytest.mark.kasus("S-02")
+def test_hitung_ulang_tanpa_label_memberi_pesan(proyek_cfg) -> None:
+    _ganti_ulasan(proyek_cfg)
+    klien = TestClient(create_app(proyek_cfg), raise_server_exceptions=False)
+    respons = klien.post("/api/v1/analisis")
+    assert respons.status_code == 422
+    assert "anotasi" in respons.json()["detail"]
+    # kunci dilepas: permintaan berikutnya tidak dianggap "sedang berjalan"
+    assert klien.post("/api/v1/analisis").status_code == 422
+
+
+@pytest.mark.kasus("S-02")
+def test_hitung_ulang_mengirim_peringkat(proyek_cfg) -> None:
+    baru = TestClient(create_app(proyek_cfg)).post("/api/v1/analisis").json()
+    assert baru["hasil"]["run"]["run_id"] == baru["run_id"]
+    assert len(baru["hasil"]["prioritas"]) == 5

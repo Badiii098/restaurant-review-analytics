@@ -13,6 +13,7 @@ from rra.evaluate import (
     sentiment_metrics,
 )
 from rra.models.registry import get_model_class
+from rra.models.svm_model import SvmAspectSentimentModel
 
 pytestmark = pytest.mark.kasus("I-01")
 
@@ -175,3 +176,30 @@ def test_ulasan_campuran_dibandingkan_klausa_vs_seluruh_ulasan() -> None:
     assert campuran["macro_f1_masukan_seluruh_ulasan"] is not None
     # Masukan per klausa memisahkan "makanan enak" dari "parkir susah".
     assert campuran["macro_f1_masukan_klausa"] >= campuran["macro_f1_masukan_seluruh_ulasan"]
+
+
+# --------------------------------------------------------------------------- #
+# Perilaku yang dijanjikan naskah proposal
+# --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- #
+# Subbab 2.6, 2.13, dan 3.1.4: isi laporan evaluasi
+# --------------------------------------------------------------------------- #
+@pytest.mark.kasus("I-01")
+def test_laporan_evaluasi_memuat_rincian_sentimen() -> None:
+    from rra.evaluate import cross_validate
+
+    teks = ["makanan enak", "makanan hambar", "harga mahal", "harga murah", "harga biasa"] * 8
+    aspek = [["makanan"], ["makanan"], ["harga"], ["harga"], ["harga"]] * 8
+    nada = ["positif", "negatif", "negatif", "positif", "netral"] * 8
+    sentimen = [{a[0]: s} for a, s in zip(aspek, nada, strict=True)]
+    hasil = cross_validate(SvmAspectSentimentModel, teks, aspek, sentimen, folds=4,
+                           clauses=[[t] for t in teks])
+    lipatan = hasil["per_fold"][0]
+    assert sum(sum(v.values()) for v in lipatan["sebaran_sentimen"].values()) == lipatan["n_test"]
+    per_kelas = hasil["summary"]["sentimen_per_kelas"]
+    assert set(per_kelas) == {"positif", "negatif", "netral"}
+    assert {"precision", "recall", "f1", "support"} <= set(per_kelas["netral"])
+    assert set(hasil["summary"]["sentimen_per_aspek_kelas"]["harga"]) == {"positif", "negatif", "netral"}
+    pasangan = hasil["summary"]["pasangan_sentimen"]
+    assert pasangan["acuan"] == 40 and pasangan["dinilai"] <= 40
+    assert 0.0 <= hasil["summary"]["proporsi_tanpa_klausa_penanda"]["makanan"] <= 1.0

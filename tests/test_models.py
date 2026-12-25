@@ -13,6 +13,7 @@ import pytest
 from rra.contracts import ASPECTS, SENTIMENTS
 from rra.models.base import AspectSentimentModel
 from rra.models.registry import available_models, build_model, get_model_class
+from rra.models.svm_model import SvmAspectSentimentModel
 
 pytestmark = pytest.mark.kasus("U-03")
 
@@ -242,3 +243,25 @@ def test_artefak_versi_lama_ditolak_dengan_pesan(name: str, small_labels, tmp_pa
     joblib.dump(isi, path)
     with pytest.raises(ValueError, match="Versi artefak"):
         get_model_class(name).load(path)
+
+
+# --------------------------------------------------------------------------- #
+# Perilaku yang dijanjikan naskah proposal
+# --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- #
+# Subbab 2.6, 2.13, dan 3.1.3: ulasan tanpa aspek
+# --------------------------------------------------------------------------- #
+def _model() -> SvmAspectSentimentModel:
+    teks = ["makanan enak", "pelayanan lambat", "makanan hambar", "pelayanan ramah",
+            "harga mahal", "harga murah", "pertama kali bersama kantor"] * 6
+    aspek = [["makanan"], ["pelayanan"], ["makanan"], ["pelayanan"], ["harga"], ["harga"], []] * 6
+    nada = ["positif", "negatif", "negatif", "positif", "negatif", "positif", None] * 6
+    sentimen = [{a[0]: s} if a else {} for a, s in zip(aspek, nada, strict=True)]
+    return SvmAspectSentimentModel().fit(teks, aspek, sentimen)
+
+
+@pytest.mark.kasus("U-03")
+def test_ulasan_di_bawah_ambang_tidak_dipaksa_punya_aspek() -> None:
+    kosong, isi = _model().predict(["pertama kali bersama kantor", "makanan hambar"])
+    assert kosong.items == []
+    assert "makanan" in kosong.aspects + isi.aspects

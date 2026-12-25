@@ -13,9 +13,10 @@ Aturan penggabungan:
 * ``anotator_2.csv`` (100 ulasan) hanya dipakai untuk κ Cohen dan untuk
   mencatat pertentangan. Setiap pasangan (ulasan, aspek) yang kategorinya
   berbeda (tidak dibahas, positif, netral, negatif) ditulis ke
-  ``pertentangan.csv`` untuk dibahas bersama; label yang disepakati, atau
-  ditetapkan peneliti dengan alasan yang dicatat, diperbarui pada
-  ``anotator_1.csv`` sebelum skrip ini dijalankan ulang.
+  ``pertentangan.csv`` untuk dibahas bersama. Hasil diskusi diisi pada kolom
+  ``label_final`` dan ``alasan`` di berkas itu, **bukan** dengan mengubah
+  ``anotator_1.csv`` atau ``anotator_2.csv``, sehingga κ tetap dapat dihitung ulang
+  dari label awal. ``label_final`` dipakai pada data berlabel.
 
 Contoh::
 
@@ -34,6 +35,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import pandas as pd  # noqa: E402
 
+from rra.analysis.agreement import susun_pertentangan, terapkan_keputusan  # noqa: E402
 from rra.config import Config  # noqa: E402
 from rra.contracts import ASPECTS, SENTIMENTS  # noqa: E402
 
@@ -97,22 +99,23 @@ def main() -> int:
         print(f"{len(kosong)} ulasan tanpa isian aspek tidak disertakan. Bila seluruh anotasi "
               "sudah selesai, jalankan lagi dengan --lengkap.")
 
-    # Pertentangan dengan anotator kedua dicatat, tidak dibuang diam-diam.
+    # Label awal kedua anotator tidak pernah diubah agar κ tetap mengukur kesepakatan
+    # sebelum diskusi. Keputusan diskusi dan alasannya dicatat di pertentangan.csv.
     kedua = reference / "anotator_2.csv"
     if kedua.exists():
-        from rra.analysis.agreement import TIDAK_DIBAHAS, kategori_anotator
-
-        ulasan_1, kat_1 = kategori_anotator(pertama)
-        ulasan_2, kat_2 = kategori_anotator(kedua)
-        beda = [{"review_id": rid, "aspect": aspek,
-                 "anotator_1": kat_1.get((rid, aspek), TIDAK_DIBAHAS),
-                 "anotator_2": kat_2.get((rid, aspek), TIDAK_DIBAHAS)}
-                for rid in sorted(ulasan_1 & ulasan_2) for aspek in ASPECTS
-                if kat_1.get((rid, aspek), TIDAK_DIBAHAS) != kat_2.get((rid, aspek), TIDAK_DIBAHAS)]
-        if beda:
-            path = reference / "pertentangan.csv"
-            pd.DataFrame(beda).to_csv(path, index=False)
-            print(f"Pertentangan dicatat: {len(beda)} pasangan (ulasan, aspek) → {path}")
+        path = reference / "pertentangan.csv"
+        lama = pd.read_csv(path, dtype=str).fillna("") if path.exists() else None
+        beda = susun_pertentangan(pertama, kedua, lama)
+        if len(beda):
+            beda.to_csv(path, index=False)
+            belum = beda[beda["label_final"].eq("") | beda["alasan"].eq("")]
+            print(f"Pertentangan: {len(beda)} pasangan (ulasan, aspek), {len(belum)} belum "
+                  f"diputuskan → {path}")
+            if args.lengkap and len(belum):
+                print("Isi kolom label_final dan alasan pada semua baris pertentangan.csv, "
+                      "lalu jalankan lagi dengan --lengkap.", file=sys.stderr)
+                return 1
+            combined = terapkan_keputusan(combined, beda, lengkap=args.lengkap)
 
     tanda = combined.assign(tambahan_purposive=combined["annotator"].eq("tambahan_purposive"))
     merged = (
