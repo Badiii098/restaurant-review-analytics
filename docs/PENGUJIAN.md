@@ -70,7 +70,7 @@ pytest tests -q
 | Antarmuka baris perintah | `test_cli.py` | sistem (kotak hitam, `subprocess`) |
 | API per tahap dan kesamaan angka dengan basis data | `test_api.py` | sistem |
 | Sepuluh halaman di peramban | `test_e2e_web.py` | sistem |
-| Cakupan baris per lapis (KNF-03) dan skor mutasi (KNF-04) | `test_mutu_uji.py` | non-fungsional |
+| Cakupan baris per lapis (KNF-03) dan skor mutasi (KNF-04) | `test_hypotheses.py` | non-fungsional |
 | Keterlacakan kebutuhan → kasus uji (H1) | `test_traceability.py` | unit |
 | κ, iterasi, keputusan hipotesis | `test_agreement.py`, `test_iterations.py`, `test_hypotheses.py` | unit |
 | Komponen antarmuka (skor 0–100, navigasi) | `frontend/src/**/*.test.tsx` (Vitest) | unit |

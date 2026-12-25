@@ -113,7 +113,12 @@ periksa dari atas, pakai yang pertama berlaku.
 
 6. Setelah κ dihitung, label yang berbeda pada 100 ulasan dibahas bersama
    dengan merujuk panduan; bila tidak tercapai kesepakatan, label ditetapkan
-   peneliti dengan alasan yang dicatat. Aturan yang diperjelas diterapkan
+   peneliti dengan alasan yang dicatat. Jalankan `python scripts/merge_labels.py`
+   untuk membuat `data/reference/pertentangan.csv`, lalu isi kolom `label_final`
+   (tidak dibahas, positif, netral, atau negatif) dan `alasan` di berkas itu.
+   **Jangan mengubah label awal** 100 ulasan tersebut di `anotator_1.csv` maupun
+   `anotator_2.csv`, karena κ mengukur kesepakatan sebelum diskusi.
+   Aturan yang diperjelas diterapkan
    ulang oleh peneliti pada 400 ulasan lainnya.
    Bila κ keseluruhan < 0,61: revisi panduan pada aturan yang paling sering
    berbeda, periksa ulang label 500 ulasan pada aturan tersebut, lalu anotator

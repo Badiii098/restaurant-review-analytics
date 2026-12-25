@@ -390,13 +390,18 @@
           "run_id": {
             "type": "integer",
             "title": "Run Id"
+          },
+          "hasil": {
+            "$ref": "#/components/schemas/Hasil"
           }
         },
         "type": "object",
         "required": [
-          "run_id"
+          "run_id",
+          "hasil"
         ],
-        "title": "AnalisisBaru"
+        "title": "AnalisisBaru",
+        "description": "Hasil \"Hitung ulang\": peringkat baru langsung dikirim kembali (Gambar 3.7)."
       },
       "AspectPriority": {
         "properties": {
@@ -532,6 +537,14 @@
               }
             ],
             "title": "Langkah"
+          },
+          "peringatan": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Peringatan",
+            "default": []
           },
           "run": {
             "anyOf": [

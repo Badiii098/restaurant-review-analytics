@@ -150,7 +150,7 @@ python scripts/pilot_sebaran.py
 python scripts/compute_kappa.py --first data/reference/anotator_1.csv \
     --second data/reference/anotator_2.csv --out reports/kappa.json
 
-# Gabungkan menjadi data berlabel
+# Gabungkan menjadi data berlabel (keputusan diskusi diisi di pertentangan.csv)
 python scripts/merge_labels.py --lengkap
 ```
 

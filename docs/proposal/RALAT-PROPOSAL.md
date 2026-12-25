@@ -158,6 +158,13 @@ Naskah juga diubah pada: penyaringan ulasan dan rentang waktu r13 (§3.1.3), nam
 - **F1 sentimen** (§2.13): dihitung pada aspek yang berhasil dideteksi, dilaporkan juga per kelas.
 - **Bukti N-04** (Tabel 3.4): `reports/mutation.json`.
 
+Setelah itu project disamakan dengan naskah tanpa mengubah naskah: hasil dan label data contoh tidak
+lagi tampil sebagai hasil penelitian, "Hitung ulang" memberi pesan bila label belum ada dan langsung
+mengirim peringkat (Gambar 3.7), κ dihitung dari label awal dan keputusan diskusi dicatat terpisah
+(§3.1.4), leksikon mencakup contoh keluhan pada panduan dan diperiksa terhadap label (§2.4),
+sensitivitas per restoran (§3.1.7), akurasi, jumlah fitur, spesifikasi perangkat, dan versi pustaka
+tercatat (§1.1, §2.5, §3.1.6, §3.3), serta setiap kode kasus hanya ada di berkas pada Tabel 3.3.
+
 ---
 
 ## Tidak perlu diubah
